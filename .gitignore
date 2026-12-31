@@ -1,0 +1,14 @@
+/build/
+/packages/
+/dist/
+*.user
+*.suo
+.vs/
+.env
+.env.*
+*.log
+*.pfx
+*.pem
+*.key
+history-v1.bin*
+*.userprefs

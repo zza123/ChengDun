@@ -1,0 +1,53 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace ChengDun {
+    internal sealed class CaptureSample {
+        public Signal[] Signals=new Signal[0];
+        public int Session,Skipped,Failures,Lost;
+    }
+
+    // Owned by the sampler. Only short, non-identifying diagnostics survive a poll.
+    internal sealed class Coverage {
+        DateTime previous,cutoff;
+        int session,skipped,failures,lost,discarded;
+        bool limited;
+        readonly Queue<string> gaps=new Queue<string>();
+        public bool HasGaps {get {return gaps.Count!=0;}}
+        public string Details {get {return !HasGaps?"本次会话尚未记录到中断。短连接和未能归属的事件仍可能遗漏。":
+            string.Join("\n",gaps.Reverse());}}
+        public void Report(DateTime now,string reason) {
+            if(gaps.Count==3) gaps.Dequeue();
+            gaps.Enqueue(now.ToLocalTime().ToString("HH:mm:ss")+"　"+reason);
+        }
+        public void Process(Detector detector,DateTime now,List<Peer> peers,Dictionary<int,Peer> ids,
+            CaptureSample sample,DateTime resumed,string tcpError) {
+            var issues=new List<string>();
+            bool backwards=previous!=default(DateTime) && now<previous;
+            bool resumedNow=resumed!=default(DateTime);
+            if(resumedNow) issues.Add("系统从休眠或睡眠恢复，已重新统计");
+            if(backwards) issues.Add("系统时间回退，已重新统计");
+            else if(!resumedNow && previous!=default(DateTime) && (now-previous).TotalSeconds>6)
+                issues.Add("两次采样相隔 "+Math.Round((now-previous).TotalSeconds)+" 秒");
+            if(tcpError!="") issues.Add("TCP 快照不完整");
+            if(sample.Failures!=failures) issues.Add("事件采集失败或中断");
+            if(sample.Skipped>skipped) issues.Add("程序丢弃 "+(sample.Skipped-skipped)+" 条记录");
+            if(session!=sample.Session) lost=0;
+            if(sample.Session!=0 && sample.Lost<0) issues.Add("无法读取 ETW 丢失计数");
+            if(sample.Lost>lost) issues.Add("ETW 丢失 "+(sample.Lost-lost)+" 条事件");
+            if(sample.Lost>=0) lost=sample.Lost;
+            if(session!=sample.Session || resumedNow || backwards)
+                detector.ResetWindow(backwards);
+            if(backwards || resumedNow) cutoff=backwards?now:resumed;
+            session=sample.Session;skipped=sample.Skipped;failures=sample.Failures;
+            previous=now;
+            detector.Tick(now,peers,sample.Signals.Where(s=>s.At>=cutoff),ids);
+            if(detector.Discarded>discarded) issues.Add("跳过时间异常或延迟过久的事件 "+(detector.Discarded-discarded)+" 条");
+            discarded=detector.Discarded;
+            if(detector.Limited && !limited) issues.Add("监测记录达到容量上限");
+            limited=detector.Limited;
+            if(issues.Count>0) Report(now,string.Join("，",issues));
+        }
+    }
+}

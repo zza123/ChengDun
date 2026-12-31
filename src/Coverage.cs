@@ -22,7 +22,7 @@ namespace ChengDun {
             gaps.Enqueue(now.ToLocalTime().ToString("HH:mm:ss")+"　"+reason);
         }
         public void Process(Detector detector,DateTime now,List<Peer> peers,Dictionary<int,Peer> ids,
-            CaptureSample sample,DateTime resumed,string tcpError) {
+            CaptureSample sample,DateTime resumed,string tcpError,Dictionary<string,int> reads=null) {
             var issues=new List<string>();
             bool backwards=previous!=default(DateTime) && now<previous;
             bool resumedNow=resumed!=default(DateTime);
@@ -42,7 +42,7 @@ namespace ChengDun {
             if(backwards || resumedNow) cutoff=backwards?now:resumed;
             session=sample.Session;skipped=sample.Skipped;failures=sample.Failures;
             previous=now;
-            detector.Tick(now,peers,sample.Signals.Where(s=>s.At>=cutoff),ids);
+            detector.Tick(now,peers,sample.Signals.Where(s=>s.At>=cutoff),ids,reads);
             if(detector.Discarded>discarded) issues.Add("跳过时间异常或延迟过久的事件 "+(detector.Discarded-discarded)+" 条");
             discarded=detector.Discarded;
             if(detector.Limited && !limited) issues.Add("监测记录达到容量上限");

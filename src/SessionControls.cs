@@ -9,7 +9,7 @@ using Microsoft.Win32;
 namespace ChengDun {
     // Counts only. No paths, addresses or individual event details in lock-screen notifications.
     internal sealed class ToastBatch {
-        int alerts,urgent,changes,targets;
+        int alerts,urgent,changes,targets,readers;
         Notice pending;
         internal Notice Delivered {get;private set;}
         internal void AddAlert(Notice item) {
@@ -24,21 +24,23 @@ namespace ChengDun {
             if(page==2){alerts+=count;if(priority)urgent+=count;}
             else if(page==4)changes+=count;
             else if(page==6)targets+=count;
+            else if(page==11)readers+=count;
         }
         internal string Take(DateTime now,bool locked,int mode,out int page,out bool priority) {
             page=0;priority=urgent>0;
             if(mode==2){Clear();return null;}
-            if(mode==1){alerts=urgent;targets=changes=0;}
-            if(locked || alerts+changes+targets==0)return null;
+            if(mode==1){alerts=urgent;targets=changes=readers=0;}
+            if(locked || alerts+changes+targets+readers==0)return null;
             if(last<=now && (now-last).TotalSeconds<30 && (!priority || wasUrgent))return null;
-            page=alerts>0?2:changes>0?4:6;
+            page=alerts>0?2:changes>0?4:targets>0?6:11;
             string text=string.Join("，",new[]{
                 alerts==0?null:"提醒 "+alerts+" 条"+(urgent>0?"（优先核实 "+urgent+" 条）":""),
-                changes==0?null:"启动项变化 "+changes+" 项",targets==0?null:"新对端 "+targets+" 个"}.Where(x=>x!=null));
+                changes==0?null:"启动项变化 "+changes+" 项",targets==0?null:"新对端 "+targets+" 个",
+                readers==0?null:"关注目录首次读取程序 "+readers+" 个"}.Where(x=>x!=null));
             Delivered=page==2?pending:null;last=now;wasUrgent=priority;Clear();
             return text+"。请打开澄盾核对。";
         }
-        internal void Clear(){pending=null;alerts=urgent=changes=targets=0;}
+        internal void Clear(){pending=null;alerts=urgent=changes=targets=readers=0;}
     }
     public sealed partial class Shell {
         readonly ToastBatch batch=new ToastBatch();
@@ -77,7 +79,7 @@ namespace ChengDun {
         }
         void InitAccess() {
             Get<ComboBox>("ToastMode").SelectionChanged+=(s,e)=>batch.Clear();
-            string[] names={"安全概览","实时联网","异常提醒","Quad9 拦截","启动项监测","签名核验","联网基线","防火墙","安全时间线","程序核对","监测设置"};
+            string[] names={"安全概览","实时联网","异常提醒","Quad9 拦截","启动项监测","签名核验","联网基线","防火墙","安全时间线","程序核对","监测设置","隐私与 AI"};
             var nav=Get<ListBox>("Nav");
             AutomationProperties.SetName(nav,"页面导航");
             for(int i=0;i<nav.Items.Count;i++)AutomationProperties.SetName((ListBoxItem)nav.Items[i],names[i]);

@@ -140,6 +140,7 @@ namespace ChengDun {
             bool limited=baseline.Limited;
             int before=baseline.Count;
             var changes=baseline.Observe(peers,now);
+            CountChanges(changes);
             if(before<NetworkBaseline.Capacity && baseline.Full) {
                 Record("监测","基线容量已满","无法比较新对端，已有记录仍会更新。可清除单个程序记录以释放空间。");
                 UpdateBaseBadge();

@@ -264,7 +264,7 @@ namespace ChengDun {
                 var nav=(ListBox)shell.Window.FindName("Nav");
                 var sample=new Detector();Feed(sample,5,Read(1),Send(5,70000));
                 for(int j=0;j<31;j++)shell.Display(Enumerable.Repeat(Mock(),5+Math.Abs(6-j%12)).ToList(),sample.Notices);
-                for(int i=0;i<11;i++){
+                for(int i=0;i<12;i++){
                     nav.SelectedIndex=i;
                     if(i==2) {
                         string identity=((TextBlock)shell.Window.FindName("ProgramIdentity")).Text;
@@ -357,9 +357,12 @@ namespace ChengDun {
         [STAThread] public static int Main(string[] args){
             try {
                 if(args.Length>0 && args[0]=="--capture")return CaptureBridge.Helper(args,true);
+                if(args.Length==1 && args[0]=="--model-probe"){ModelLoopback.Run(Ok);return 0;}
                 if(args.Length==2 && args[0]=="--soak")return Shell.Soak(int.Parse(args[1]));
                 if(args.Length==1 && args[0]=="--loopback"){Loopback();return 0;}
+                if(args.Length==1 && args[0]=="--privacy"){LocalMcpTests.Run(Ok);PrivateModelTests.Run(Ok);PrivacyCatalogTests.Run(Ok);Shell.IntelligenceTests(Ok);return 0;}
                 StageTests.Run(Ok);
+                LocalMcpTests.Run(Ok);PrivateModelTests.Run(Ok);PrivacyCatalogTests.Run(Ok);Shell.IntelligenceTests(Ok);
                 Shell.Patch061(Ok);
                 RecoveryLogTests.Run(Ok);
                 RouteReviewTests.Run(Ok);

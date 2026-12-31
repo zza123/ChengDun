@@ -15,8 +15,8 @@ using System.Text;
 using Microsoft.Win32;
 
 [assembly:AssemblyTitle("澄盾 · 个人安全中心")]
-[assembly:AssemblyVersion("0.6.1.0")]
-[assembly:AssemblyFileVersion("0.6.1.0")]
+[assembly:AssemblyVersion("0.7.0.0")]
+[assembly:AssemblyFileVersion("0.7.0.0")]
 namespace ChengDun {
     public static class Entry {
         [STAThread] public static int Main(string[] args) {
@@ -69,9 +69,9 @@ namespace ChengDun {
         readonly CaptureBridge bridge=new CaptureBridge();
         DateTime lastDeviceRead;
         readonly Queue<int> history=new Queue<int>();
-        readonly string[] headings={"安全概览","实时联网","异常提醒","Quad9 拦截","启动项监测","签名核验","联网基线","防火墙","安全时间线","程序核对","监测设置"};
-        readonly string[] subtitles={"查看系统防护状态与当前会话的联网活动。","按程序、路径、PID、IP 或域名筛选。基础模式无法判断谁发起连接。","保留本次会话最近 200 条提醒。异常行为需要结合使用场景核实。","按网卡设置安全 DNS，检查实际解析路径。","每分钟只读复查，首次成功读取作为本次会话的基准。","按需核验本机文件，不启动程序，不上传文件或摘要。","按完整程序路径对比公网地址、端口和协议。","查看 Windows 规则，手动限制单个程序的出站连接。","核对最近 500 条事件。在监测设置中选择是否保留历史。","按路径归并本次提醒和联网基线，优先级仅用于安排核对顺序。","本地分析，不上传活动记录。关闭主窗口即停止监测。"};
-        readonly string[] actions={"重新体检","冻结画面","导出提醒","刷新网卡","立即复查","选择程序","重置基线","刷新规则","清空时间线","刷新列表","打开安全中心"};
+        readonly string[] headings={"安全概览","实时联网","异常提醒","Quad9 拦截","启动项监测","签名核验","联网基线","防火墙","安全时间线","程序核对","监测设置","隐私与 AI"};
+        readonly string[] subtitles={"查看系统防护状态与当前会话的联网活动。","按程序、路径、PID、IP 或域名筛选。基础模式无法判断谁发起连接。","保留本次会话最近 200 条提醒。异常行为需要结合使用场景核实。","按网卡设置安全 DNS，检查实际解析路径。","每分钟只读复查，首次成功读取作为本次会话的基准。","按需核验本机文件，不启动程序，不上传文件或摘要。","按完整程序路径对比公网地址、端口和协议。","查看 Windows 规则，手动限制单个程序的出站连接。","核对最近 500 条事件。在监测设置中选择是否保留历史。","按路径归并本次提醒和联网基线，优先级仅用于安排核对顺序。","关闭主窗口即停止监测。AI 与 MCP 授权在隐私页管理。","选择本机目录生成隐私地图。远程分析与智能体共享分别授权。"};
+        readonly string[] actions={"重新体检","冻结画面","导出提醒","刷新网卡","立即复查","选择程序","重置基线","刷新规则","清空时间线","刷新列表","打开安全中心","查看今日报告"};
         FrameworkElement[] views;
         bool busy,scanning,disposed,changing,checking;
         List<Peer> latest=new List<Peer>();
@@ -89,9 +89,9 @@ namespace ChengDun {
             detector.DnsHint=capture.Hint;
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Shell.xaml"))
                 Window=(Window)XamlReader.Load(stream);
-            views=new[]{"Home","Net","Alerts","Dns","Startup","SignaturePage","BaselinePage","FirewallPage","TimelinePage","ProgramPage","Settings"}.Select(Get<FrameworkElement>).ToArray();
+            views=new[]{"Home","Net","Alerts","Dns","Startup","SignaturePage","BaselinePage","FirewallPage","TimelinePage","ProgramPage","Settings","PrivacyView"}.Select(Get<FrameworkElement>).ToArray();
             InitProtection();
-            InitAccess();BindDateEdits();InitUpdateReview();InitReviewTrust();InitReviewPages();InitHistory();InitProgramPage();
+            InitAccess();BindDateEdits();InitUpdateReview();InitReviewTrust();InitReviewPages();InitHistory();InitProgramPage();InitIntelligence();
             var nav=Get<ListBox>("Nav");
             nav.SelectionChanged+=(s,e)=>Navigate();
             foreach(var pair in new[]{Tuple.Create("GoNet",1),Tuple.Create("GoAlerts",2),Tuple.Create("GoDns",3)})
@@ -115,6 +115,9 @@ namespace ChengDun {
             SetFolder("");Detail();ShowAdapter();
             Window.Closing+=(s,e)=>{
                 if(changing || editingRules){e.Cancel=true;MessageBox.Show("网络配置操作尚未结束，请先完成确认。");return;}
+                if(retain && dayLock!=null)try{PersistDays();}catch{
+                    if(!Confirm("日报保存失败","本次采样可能丢失。仍要退出吗？")){e.Cancel=true;return;}
+                }
                 if(!SaveHistory(true) && !Confirm("保存失败","最新记录未能保存，仍要退出吗？"))e.Cancel=true;
             };
             timer.Tick+=(s,e)=>Update();
@@ -135,7 +138,7 @@ namespace ChengDun {
         internal static double CompactScale(double w,double h){return Math.Max(0.1,Math.Min(1,Math.Min(w/930,h/600)));}
         void Ready(object sender,EventArgs args) {
             Window.ContentRendered-=Ready;
-            started=true;ObserveSession();InitRecoveryLog();
+            started=true;StartIntelligence();ObserveSession();InitRecoveryLog();
             LoadHistory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
             saveTimer.Start();
             Record("监测","开始本次会话","当前以只读方式采样。启动配置的比较基准仅在本次会话生效。");
@@ -155,6 +158,7 @@ namespace ChengDun {
                     }
                     Get<ListBox>("Nav").SelectedIndex=toastPage;
                     if(toastPage==2)FocusAlert(toastTarget);
+                    if(toastPage==11)Get<TabControl>("PrivacyTabs").SelectedIndex=1;
                     Window.WindowState=WindowState.Normal;Window.Activate();
                 };
             } catch { /* In-window alerts still work without a notification area. */ }
@@ -167,6 +171,7 @@ namespace ChengDun {
             if(args.Mode==PowerModes.Resume) Interlocked.Exchange(ref resumeTicks,DateTime.UtcNow.Ticks);
         }
         internal void ShowCoverage(string details,bool gaps) {
+            if(gaps && details!=gapSummary)CountGap();
             if(gaps && details!=gapSummary) Record("监测","监测存在缺口",details.Split('\n')[0]);
             gapSummary=gaps?details:"";
             Set("CoverageDetail",details);
@@ -178,6 +183,7 @@ namespace ChengDun {
             for(int i=0;i<views.Length;i++) views[i].Visibility=i==index?Visibility.Visible:Visibility.Collapsed;
             Set("Heading",headings[index]);Set("Subheading",subtitles[index]);ActionState();
             if(index==10) RefreshRecoveryDay();
+            if(index==11) RefreshIntelligence();
             if(index==1) Filter();
             if(index==3 && !changing && !checking) Devices();
             if(index==6) FilterBaseline();
@@ -207,6 +213,7 @@ namespace ChengDun {
                 case 7:ReadRules();break;
                 case 8:ClearTimeline();break;
                 case 9:RefreshPrograms();if(started)ReadRules();break;
+                case 11:Get<TabControl>("PrivacyTabs").SelectedIndex=1;RefreshIntelligence();Get<ComboBox>("DayPick").SelectedIndex=0;break;
                 case 10:
                     try { Process.Start(new ProcessStartInfo("windowsdefender:"){UseShellExecute=true}); }
                     catch {MessageBox.Show("无法打开 Windows 安全中心，请从开始菜单打开。");}
@@ -231,6 +238,7 @@ namespace ChengDun {
             Set("HealthTitle",issues>0?issues+" 项建议检查":unknown>0?"有 "+unknown+" 项状态待核实":"已检查的项目未见异常");
             Set("HealthDetail",string.Format("已检查 {0} 项     正常 {1} 项     待核实或未知 {2} 项",checks.Length,checks.Length-issues-unknown,unknown));
             Set("LastScan","上次体检  "+DateTime.Now.ToString("HH:mm:ss"));
+            insights.Health=checks.Length+" 项体检，关注 "+issues+"，未知或待核实 "+unknown;insights.LastScan=DateTime.Now.ToString("s");
             Record("体检","完成 "+checks.Length+" 项体检",issues+" 项关注，"+unknown+" 项待核实或未知。"+
                 string.Join("、",checks.Where(x=>x.Level!="正常").Select(x=>x.Item+"（"+x.Level+"）")));
         }
@@ -240,6 +248,7 @@ namespace ChengDun {
             try {
                 string error="";
                 bool resumed=false;
+                var reads=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
                 var current=await Task.Run(()=>{
                     var peers=TcpSnapshot.Read(out error);
                     var ids=new Dictionary<int,Peer>();
@@ -248,13 +257,14 @@ namespace ChengDun {
                     resumed=wake.Ticks>0;
                     var sample=bridge.Sample(capture.Sample());
                     DateTime now=DateTime.UtcNow;
-                    coverage.Process(detector,now,peers,ids,sample,wake,error);
+                    coverage.Process(detector,now,peers,ids,sample,wake,error,reads);
                     capture.Enrich(peers,now);
                     return peers;
                 });
                 if(disposed) return;
                 readError=error;
                 if(resumed) history.Clear();
+                CountActivity(current,reads);
                 Display(current,detector.Notices);
                 ShowCoverage(coverage.Details,coverage.HasGaps);
                 if(Page==3 && !checking && !changing && !Get<ComboBox>("Device").IsDropDownOpen &&
@@ -269,7 +279,7 @@ namespace ChengDun {
             }
             finally{
                 busy=false;
-                if(!disposed){CaptureState();RefreshRecoveryDay();RefreshReviewTrust();FlushNotifications();}
+                if(!disposed){CaptureState();RefreshRecoveryDay();RefreshReviewTrust();FlushNotifications();TickIntelligence();}
             }
         }
         public void Display(List<Peer> current,Notice[] notes) {
@@ -289,6 +299,7 @@ namespace ChengDun {
             bool changed=alerts.FirstOrDefault()!=notes.FirstOrDefault();
             if(changed){
                 foreach(var notice in notes.TakeWhile(x=>x!=alerts.FirstOrDefault()).Reverse()) {
+                    CountAlert(notice);
                     timeline.AddNotice(notice);
                     batch.AddAlert(notice);
                 }
@@ -432,7 +443,7 @@ namespace ChengDun {
         public void Dispose(){
             if(sessionEvents) SystemEvents.SessionSwitch-=OnSwitch;
             if(listening) SystemEvents.PowerModeChanged-=PowerChanged;
-            disposed=true;saveTimer.Stop();if(vault!=null)vault.Dispose();timer.Stop();startupTimer.Stop();bridge.Dispose();capture.Dispose();
+            disposed=true;StopIntelligence();saveTimer.Stop();if(vault!=null)vault.Dispose();timer.Stop();startupTimer.Stop();bridge.Dispose();capture.Dispose();
             if(tray!=null){tray.Visible=false;tray.Dispose();}
             if(trayIcon!=null) trayIcon.Dispose();
         }

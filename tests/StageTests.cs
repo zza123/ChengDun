@@ -139,7 +139,7 @@ namespace ChengDun {
             var root=(FrameworkElement)Window.Content;
             foreach(int dpi in new[]{96,120,144,192}) {
                 bool fits=true;
-                foreach(int page in new[]{0,1,2,3,4,5,6,7,8,9,10}) {
+                foreach(int page in new[]{0,1,2,3,4,5,6,7,8,9,10,11}) {
                     Visit(page);root.Measure(new Size(w,h));root.Arrange(new Rect(0,0,w,h));root.UpdateLayout();
                     var image=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(w*dpi/96.0),
                         (int)Math.Ceiling(h*dpi/96.0),dpi,dpi,System.Windows.Media.PixelFormats.Pbgra32);
@@ -147,7 +147,7 @@ namespace ChengDun {
                     fits &= views[page].ActualWidth>0 && views[page].ActualHeight>0 && views[page].ActualWidth<=w;
                     image.Clear();
                 }
-                ok(fits,"11 offscreen views rendered at "+dpi+" DPI");
+                ok(fits,"12 offscreen views rendered at "+dpi+" DPI");
             }
             Visit(10);var settings=Get<ScrollViewer>("Settings");
             settings.ScrollToVerticalOffset(417);Example("recovery060",1120,720);

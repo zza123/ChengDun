@@ -2,7 +2,7 @@
 
 澄盾是面向 Windows 11 x64 的本地安全检查工具。它把系统防护状态、程序的公网连接、启动项变化和异常提醒放到同一个窗口，方便按程序路径核对。默认只读监测，历史记录默认关闭。修改 DNS 或添加出站限制需要手动操作和确认。
 
-**0.6.1 开发预览版** · 简体中文 · C# / WPF · .NET Framework 4.8 · [MIT 许可证](LICENSE)
+**0.7.0 开发预览版** · 简体中文 · C# / WPF · .NET Framework 4.8 · [MIT 许可证](LICENSE)
 
 ![澄盾安全概览，使用合成数据演示](docs/screenshots/overview.png)
 
@@ -14,12 +14,23 @@
 git clone https://github.com/zza123/ChengDun.git
 Set-Location ChengDun
 .\build.ps1
-.\dist\0.6.1\ChengDun\ChengDun.exe
+.\dist\0.7.0\ChengDun\ChengDun.exe
 ```
 
 首次使用可先查看「安全概览」，再到「程序核对」查看提醒对应的完整路径和证据。截图均为模拟数据。预览版尚未签名，建议保留现有防病毒软件。
 
 [开发计划](docs/开发计划.md) · [验证与限制](docs/验证记录.md) · [安装提示](docs/安装提示.txt) · [构建依赖摘要](docs/packages.lock)
+
+## 0.7.0 隐私地图与安全日报
+
+[配置私有模型和 MCP 客户端](docs/隐私与智能体.md) · [模型设置示例](docs/screenshots/ai-model.png)
+
+- **隐私地图**按本地文件名、目录与类型筛选候选，可手动纠正和定期复查。单独授权后，向用户配置的 OpenAI 兼容服务发送匿名目录分类统计。图片需逐批预览确认后才会发送缩略图。远程服务需使用 HTTPS，地址以 /v1 结尾。
+- **安全日报**按照本地日期和程序汇总读取、联网、启动变化及监测缺口。增强监测可选首次读取通知。日报默认仅在内存中，可选择加密保留七天。AI 解读只发送汇总计数。
+- **本地智能体**通过独立的 ChengDun.Mcp.exe 提供 19 个 stdio 只读工具。开启本次共享后同账户客户端可获取程序名与脱敏摘要。客户端可能进一步转发信息。程序不会自动启用模型、共享或扫描。
+- **观测边界**可以核对敏感目录读取后出现的网络发送行为。时间相关不能证明文件内容已上传。澄盾不会解密第三方流量，也不能暂停第三方软件的单次上传等待审批。
+
+![隐私地图，合成数据](docs/screenshots/ai-map.png)
 
 ## 0.6.1 操作与恢复改进
 
@@ -147,8 +158,8 @@ Set-Location ChengDun
 
 执行 `.\build.ps1 -Test -Package` 后会在 `dist` 目录生成以下文件。
 
-- 安装版使用 `dist/ChengDun-0.6.1-x64.msi`。安装到 Program Files 下的 ChengDun，开始菜单搜索 ChengDun。在 Windows 设置的已安装应用中卸载。安装需要管理员同意。程序和安装包尚未代码签名，可能出现未知发布者提示，建议先在测试机上验证。
-- 便携版解压 `dist/ChengDun-0.6.1-portable.zip`，保留所有依赖，双击 `ChengDun.exe`。在项目目录可直接运行 `dist/0.6.1/ChengDun/ChengDun.exe`。使用可信目录，勿从他人可写的共享文件夹提权运行。
+- 安装版使用 `dist/ChengDun-0.7.0-x64.msi`。安装到 Program Files 下的 ChengDun，开始菜单搜索 ChengDun。在 Windows 设置的已安装应用中卸载。安装需要管理员同意。程序和安装包尚未代码签名，可能出现未知发布者提示，建议先在测试机上验证。
+- 便携版解压 `dist/ChengDun-0.7.0-portable.zip`，保留所有依赖，双击 `ChengDun.exe`。在项目目录可直接运行 `dist/0.7.0/ChengDun/ChengDun.exe`。使用可信目录，勿从他人可写的共享文件夹提权运行。
 - 常规启动只读，不写 DNS、防火墙或启动项。启动后自动体检，左侧进入「实时联网」查看连接。可按程序名、路径片段、PID、域名线索或地址过滤。冻结画面后采集仍会继续，点「继续刷新」立即显示最近一次采样。关闭窗口即结束本次监测，最小化保持运行，托盘图标可唤回窗口。
 - 「异常提醒」保留本次会话最近 200 条，按程序、规则、级别限频 5 分钟。Windows 通知受系统设置影响。手动导出的文本可能包含程序名、PID、域名线索、IP 与近期监测缺口，请谨慎分享。默认不保存行为历史。
 - 本版不接管杀毒、隔离文件或阻断进程。发现异常先核对程序路径、可信来源和是否正在登录、同步或备份，再使用现有防病毒软件查验。不能仅凭这些提示判定已经中毒或数据已被盗。
@@ -200,6 +211,9 @@ Set-Location ChengDun
 | src/Startup.cs、src/Signature.cs、src/ReviewPages.cs | 启动配置只读对比、离线签名核验及界面交互 |
 | src/NetworkBaseline.cs、src/BaselineActions.cs、src/Timeline.cs、src/ProtectionPages.cs、src/ReviewLayout.cs | 程序联网基线、会话时间线和筛选核对 |
 | src/Firewall.cs、src/FirewallPage.cs | 防火墙规则快照、用户确认、归属核对和撤销 |
+| src/PrivacyCatalog.cs、src/CatalogPage.cs、src/FolderReview.cs | 本地候选、目录分析与图片授权 |
+| src/PrivateModel.cs、src/ModelPage.cs | 私有模型接口与配置 |
+| src/Daily.cs、src/Insights.cs、src/LocalMcp.cs、src/McpHost.cs | 日报、独立存储与只读 MCP |
 | src/HistoryVault.cs、src/HistoryPage.cs | 可选本地保存、保留期、账户加密及删除 |
 | src/ProgramReview.cs、src/ProgramPage.cs | 按程序路径聚合、排序和联动核对 |
 | src/Monitor.cs | TCP 表、进程实例识别、时间窗口和异常规则 |

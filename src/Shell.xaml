@@ -25,7 +25,7 @@
   </Style>
   <Style TargetType="ListBoxItem">
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-    <Border Name="B" Margin="0,1" Padding="15,7" CornerRadius="8" Background="Transparent">
+    <Border Name="B" Margin="0,1" Padding="15,5" CornerRadius="8" Background="Transparent">
      <ContentPresenter/>
     </Border>
     <ControlTemplate.Triggers>
@@ -68,7 +68,7 @@
  <Grid Background="#F1F5FA">
   <Grid.ColumnDefinitions><ColumnDefinition Width="190"/><ColumnDefinition/></Grid.ColumnDefinitions>
   <DockPanel Background="#13273C">
-   <StackPanel DockPanel.Dock="Top" Margin="25,24,0,22">
+   <StackPanel DockPanel.Dock="Top" Margin="25,20,0,16">
     <StackPanel Orientation="Horizontal">
      <Viewbox Width="34" Height="39" Margin="0,0,11,0">
       <Canvas Width="32" Height="37"><Path Data="M16,1 L30,6 V17 Q30,29 16,36 Q2,29 2,17 V6 Z" Fill="#52DFC1"/>
@@ -80,7 +80,7 @@
    </StackPanel>
    <StackPanel DockPanel.Dock="Bottom" Margin="24,0,0,18">
     <TextBlock Name="Account" Foreground="#B3C7D9" FontSize="13"/>
-    <TextBlock Text="个人版   /   0.6.1  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
+    <TextBlock Text="个人版   /   0.7.0  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
    </StackPanel>
    <ListBox Name="Nav" Background="Transparent" BorderThickness="0" Margin="12,0" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Margin="0,3,14,0"/><TextBlock Text="安全概览"/></StackPanel></ListBoxItem>
@@ -94,6 +94,7 @@
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE81C;" Margin="0,3,14,0"/><TextBlock Text="安全时间线"/></StackPanel></ListBoxItem>
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE71E;" Margin="0,3,14,0"/><TextBlock Text="程序核对"/></StackPanel></ListBoxItem>
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" Margin="0,3,14,0"/><TextBlock Text="监测设置"/></StackPanel></ListBoxItem>
+    <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE72E;" Margin="0,3,14,0"/><TextBlock Text="隐私与 AI"/></StackPanel></ListBoxItem>
    </ListBox>
   </DockPanel>
   <Grid Grid.Column="1" Margin="28,23,28,17">
@@ -557,6 +558,133 @@
      </StackPanel></Border>
     </StackPanel>
    </ScrollViewer>
+   <Grid Name="PrivacyView" Grid.Row="1" Visibility="Collapsed">
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <TabControl Name="PrivacyTabs" FontWeight="Normal" Background="White" BorderBrush="#D8E3EB" Padding="16,12">
+     <TabControl.Resources>
+      <Style TargetType="TabItem"><Setter Property="Padding" Value="14,8"/></Style>
+     </TabControl.Resources>
+     <TabItem Header="隐私地图">
+      <DockPanel>
+       <StackPanel DockPanel.Dock="Top">
+        <WrapPanel>
+         <Button Name="PickCatalog" Content="选择目录并扫描"/>
+         <Button Name="Rescan" Content="增量复查" Style="{StaticResource Secondary}" Margin="8,0" IsEnabled="False"/>
+         <Button Name="WatchCatalog" Content="设为关注目录" Style="{StaticResource Secondary}" IsEnabled="False"/>
+         <CheckBox Name="FolderAi" Content="AI 目录分析" ToolTip="需单独授权。仅发送目录编号和候选类别计数。" VerticalAlignment="Center" Margin="8,0"/>
+         <Button Name="ClearCatalog" Content="清空地图" Style="{StaticResource Secondary}" Margin="8,0"/>
+        </WrapPanel>
+        <TextBlock Name="MapPath" Text="本地筛选文件名、类型和目录特征。仅在确认后发送所选图片的缩略图。" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,8,0,3"/>
+        <TextBlock Name="MapStats" Text="尚未扫描　·　可在模型设置中配置私有多模态服务" Foreground="#0D6A60" Margin="0,0,0,8" TextTrimming="CharacterEllipsis"/>
+       </StackPanel>
+       <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+        <TextBlock Name="MapDetail" Style="{StaticResource Hint}" Text="多选图片后可批量分类。结果仅供参考，可手动纠正。" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+        <WrapPanel Margin="0,8,0,0">
+         <Button Name="Classify" Content="AI 识别所选图片"/>
+         <ComboBox Name="Correction" AutomationProperties.Name="修正分类" MinWidth="105" Padding="6" Margin="9,0" VerticalAlignment="Center"/>
+         <Button Name="Correct" Style="{StaticResource Secondary}" Content="修正所选"/>
+         <CheckBox Name="AutoRescan" Content="每 15 分钟本地复查" Margin="12,0,0,0" VerticalAlignment="Center"/>
+        </WrapPanel>
+       </StackPanel>
+       <DataGrid Name="MapList" SelectionMode="Extended" AutomationProperties.Name="隐私候选文件">
+        <DataGrid.Columns>
+         <DataGridTextColumn Header="类别" Binding="{Binding Kind}" Width="108"/>
+         <DataGridTextColumn Header="文件" Binding="{Binding Name}" Width="2*"/>
+         <DataGridTextColumn Header="目录" Binding="{Binding Folder}" Width="*"/>
+         <DataGridTextColumn Header="目录建议" Binding="{Binding FolderLabel}" Width="94"/>
+         <DataGridTextColumn Header="依据" Binding="{Binding Reason}" Width="1.3*"/>
+        </DataGrid.Columns>
+       </DataGrid>
+      </DockPanel>
+     </TabItem>
+     <TabItem Header="安全日报">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+       <StackPanel Margin="0,0,10,0">
+        <Border CornerRadius="9" Background="#164049" Padding="17">
+         <StackPanel>
+          <TextBlock Name="DayTitle" Foreground="#AEF3E4" FontWeight="Bold" FontSize="18" Text="尚无监测数据"/>
+          <TextBlock Name="DayFacts" Foreground="White" Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="23"/>
+         </StackPanel>
+        </Border>
+        <WrapPanel Margin="0,12">
+         <Button Name="ExplainDay" Content="AI 解读统计"/>
+         <Button Name="ReviewPending" Content="核对提醒" Style="{StaticResource Secondary}" Margin="8,0"/>
+         <CheckBox Name="AutoExplain" Content="本次会话自动解读优先提醒" VerticalAlignment="Center"/>
+        </WrapPanel>
+        <CheckBox Name="ReadToast" Content="本次会话提醒当天首次观测到的关注目录读取（按程序合并）" Margin="0,0,0,8"/>
+        <TextBlock Name="DayAdvice" Style="{StaticResource Hint}" Text="解读仅用汇总计数，不发送路径、应用名、地址或文件内容。"/>
+        <TextBlock Text="程序画像　·　按本地日期" Style="{StaticResource H2}" Margin="0,14,0,7"/>
+        <ComboBox Name="DayPick" AutomationProperties.Name="日报日期" Width="160" HorizontalAlignment="Left" Padding="6"/>
+        <DataGrid Name="DayApps" Height="186" Margin="0,8" AutomationProperties.Name="程序统计">
+         <DataGrid.Columns>
+          <DataGridTextColumn Header="程序" Binding="{Binding App}" Width="*"/>
+          <DataGridTextColumn Header="公网轮数" Binding="{Binding NetworkSamples}" Width="88"/>
+          <DataGridTextColumn Header="新对端" Binding="{Binding NewEndpoints}" Width="76"/>
+          <DataGridTextColumn Header="读取批次" Binding="{Binding Reads}" Width="88"/>
+          <DataGridTextColumn Header="提醒" Binding="{Binding Alerts}" Width="65"/>
+          <DataGridTextColumn Header="优先" Binding="{Binding Urgent}" Width="65"/>
+          <DataGridTextColumn Header="最近观测" Binding="{Binding Last}" Width="95"/>
+         </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Name="AppFacts" TextWrapping="Wrap" Style="{StaticResource Hint}"/>
+        <TextBlock Text="读取批次仅统计增强模式下可归属的指定目录事件，不能证明文件上传。新对端按已确认基线统计。程序版本仅在手动核验后比较。" Style="{StaticResource Hint}" Margin="0,5,0,8"/>
+        <TextBlock Name="DayEvents" Style="{StaticResource Hint}"/>
+       </StackPanel>
+      </ScrollViewer>
+     </TabItem>
+     <TabItem Header="模型设置">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+       <StackPanel Margin="0,0,10,0">
+        <TextBlock Text="私有多模态服务器" Style="{StaticResource H2}"/>
+        <TextBlock Text="兼容 Chat Completions。填入含版本路径的 HTTPS 地址，如 https://ai.example.com/v1。仅本机回环允许 HTTP。" Style="{StaticResource Hint}" Margin="0,4,0,9"/>
+        <TextBlock Text="API Base URL"/>
+        <TextBox Name="ModelUrl" AutomationProperties.Name="API Base URL" Padding="8" MaxLength="512" Margin="0,4,0,8"/>
+        <TextBlock Text="API Key　·　可留空，修改地址会清除输入框中的密钥"/>
+        <PasswordBox Name="ModelKey" AutomationProperties.Name="API Key" Padding="8" MaxLength="4096" Margin="0,4,0,8"/>
+        <TextBlock Text="模型名称"/>
+        <DockPanel Margin="0,4,0,9">
+         <Button DockPanel.Dock="Right" Name="GetModels" Content="获取列表" Style="{StaticResource Secondary}" Margin="9,0,0,0"/>
+         <ComboBox Name="ModelId" IsEditable="True" Padding="8" AutomationProperties.Name="模型名称"/>
+        </DockPanel>
+        <WrapPanel>
+         <TextBlock Text="超时（秒）" VerticalAlignment="Center"/><TextBox Name="ModelTimeout" Text="45" Padding="6" Width="60" AutomationProperties.Name="超时秒数"/>
+         <TextBlock Text="缩略图长边" Margin="18,0,8,0" VerticalAlignment="Center"/><ComboBox Name="ModelEdge" Width="100" Padding="6" AutomationProperties.Name="缩略图长边"/>
+        </WrapPanel>
+        <WrapPanel Margin="0,12,0,8">
+         <Button Name="SaveModel" Content="加密保存"/>
+         <Button Name="TryModel" Content="测试文本连接" Style="{StaticResource Secondary}" Margin="8,0"/>
+         <Button Name="TestVision" Content="测试多模态" Style="{StaticResource Secondary}"/>
+         <Button Name="EraseModel" Content="删除配置" Style="{StaticResource Secondary}" Margin="8,0"/>
+        </WrapPanel>
+        <TextBlock Text="单请求串行处理。保存只写入当前 Windows 账户的加密文件。连接测试发送固定样本。图片按批次逐次确认，可能包含隐私，请先确认服务器与日志留存策略。" Style="{StaticResource Hint}"/>
+       </StackPanel>
+      </ScrollViewer>
+     </TabItem>
+     <TabItem Header="MCP 与权限">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+       <StackPanel Margin="0,0,10,0">
+        <TextBlock Text="本地智能体查询" Style="{StaticResource H2}"/>
+        <TextBlock Text="将下方配置复制到支持 stdio 的客户端。仅在本次会话授权期间提供只读摘要。任何同账户客户端均可能读取，请使用可信客户端并检查外部模型的数据流向。" Style="{StaticResource Hint}" Margin="0,5,0,8"/>
+        <TextBox Name="McpConfig" IsReadOnly="True" TextWrapping="Wrap" Padding="9" AutomationProperties.Name="MCP 客户端配置"/>
+        <WrapPanel Margin="0,10">
+         <Button Name="ToggleMcp" Content="开启本次共享"/>
+         <Button Name="KeepDays" Content="启用 7 天日报" Style="{StaticResource Secondary}" Margin="8,0"/>
+         <Button Name="EraseDays" Content="关闭并删除日报" Style="{StaticResource Secondary}"/>
+        </WrapPanel>
+        <TextBlock Name="ShareState" Style="{StaticResource Hint}"/>
+        <TextBlock Text="独立日报默认仅在内存。持久化后记录程序名、路径编号、事件计数和核验版本编号，不含原文件、完整路径或网络地址。关闭共享无法收回客户端已读取的摘要。" Style="{StaticResource Hint}"/>
+        <TextBlock Text="近期操作　·　只记录时间和操作类型" Style="{StaticResource H2}" Margin="0,18,0,8"/>
+        <WrapPanel><Button Name="ReadAudit" Content="查看记录" Style="{StaticResource Secondary}"/><Button Name="ClearAudit" Content="清空记录" Margin="8,0" Style="{StaticResource Secondary}"/></WrapPanel>
+        <TextBlock Name="AuditLog" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
+       </StackPanel>
+      </ScrollViewer>
+     </TabItem>
+    </TabControl>
+    <DockPanel Grid.Row="1" Margin="0,9,0,0">
+     <Button Name="StopJob" Content="取消任务" IsEnabled="False" DockPanel.Dock="Right" Style="{StaticResource Secondary}" Padding="12,5"/>
+     <TextBlock Name="JobState" Foreground="#116D62" VerticalAlignment="Center" Text="离线可用　·　未连接模型" TextWrapping="Wrap" Margin="0,0,8,0"/>
+    </DockPanel>
+   </Grid>
    <DockPanel Grid.Row="2" Margin="0,12,0,0">
     <Button Name="StorageError" DockPanel.Dock="Right" Visibility="Collapsed" Background="#994A0D" FontSize="12" Padding="8,3" Margin="8,0,0,0" Content="保存异常  ›"/>
     <Button Name="CapacityWarning" DockPanel.Dock="Right" Visibility="Collapsed" Background="#994A0D" FontSize="12" Padding="8,3" Margin="8,0,0,0" Content="基线已满 · 无法比较新对端  ›"/>

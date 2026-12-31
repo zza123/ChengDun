@@ -2,7 +2,7 @@
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 $fw = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"
-$bin = "$PSScriptRoot\dist\0.6.1\ChengDun"
+$bin = "$PSScriptRoot\dist\0.7.0\ChengDun"
 New-Item -ItemType Directory -Force -Path $bin, "$PSScriptRoot\build" | Out-Null
 $env:TEMP = "$PSScriptRoot\build"
 $env:TMP = $env:TEMP
@@ -23,7 +23,7 @@ if (!(Test-Path "packages\$te") -or ($Package -and !(Test-Path 'build\WixSharp.w
     }
 }
 $assets=@()
-$notices = @('ChengDun 0.6.1 | Third-party components', 'Microsoft.Diagnostics.Tracing.TraceEvent, Copyright (c) Microsoft Corporation. MIT license.', 'https://github.com/microsoft/perfview', '')
+$notices = @('ChengDun 0.7.0 | Third-party components', 'Microsoft.Diagnostics.Tracing.TraceEvent, Copyright (c) Microsoft Corporation. MIT license.', 'https://github.com/microsoft/perfview', '')
 foreach($line in Get-Content docs\packages.lock) {
     $name,$hash = $line.Split(' ')
     $p = "$PSScriptRoot\packages\"+[IO.Path]::GetFileNameWithoutExtension($name)
@@ -49,7 +49,7 @@ $links = foreach ($asset in $assets) {
 }
 $config='<?xml version="1.0"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8"/></startup><runtime><assemblyBinding xmlns="urn:schemas-microsoft-com:asm.v1">'+($links -join '')+'</assemblyBinding></runtime></configuration>'
 $config | Set-Content "$bin\ChengDun.exe.config" -Encoding ascii
-$refs = @('System.Security','System.Xaml','System.Management','System.Xml.Linq','System.Windows.Forms','netstandard','Microsoft.CSharp') | ForEach-Object {"/r:$fw\$_.dll"}
+$refs = @('System.Drawing','System.Web.Extensions','System.Security','System.Xaml','System.Management','System.Xml.Linq','System.Windows.Forms','netstandard','Microsoft.CSharp') | ForEach-Object {"/r:$fw\$_.dll"}
 $refs += @('WindowsBase','PresentationCore','PresentationFramework') | ForEach-Object {"/r:$fw\WPF\$_.dll"}
 $refs += "/r:$bin\Microsoft.Diagnostics.Tracing.TraceEvent.dll"
 $opts = @('/nologo','/codepage:65001','/platform:x64','/optimize+','/resource:src\Shell.xaml,Shell.xaml') + $refs
@@ -57,6 +57,8 @@ $opts = @('/nologo','/codepage:65001','/platform:x64','/optimize+','/resource:sr
 Get-Content -LiteralPath 'docs\安装提示.txt' -Raw -Encoding utf8 | Set-Content "$bin\ReadMe.txt" -Encoding utf8
 & "$fw\csc.exe" @opts /target:winexe /win32icon:build\shield.ico "/out:$bin\ChengDun.exe" src\*.cs
 if ($LASTEXITCODE) { throw 'Compile failed' }
+& "$fw\csc.exe" /nologo /codepage:65001 /platform:x64 /optimize+ /nowarn:0649 /define:MCPHOST /target:exe /r:System.Web.Extensions.dll /r:System.Security.dll "/out:$bin\ChengDun.Mcp.exe" src\LocalMcp.cs src\McpHost.cs src\Insights.cs
+if ($LASTEXITCODE) { throw 'MCP compile failed' }
 Write-Output "Compiled $bin\ChengDun.exe"
 if ($Test -or $LocalProbe) {
     $testBin="$PSScriptRoot\build\checks"

@@ -42,6 +42,7 @@ namespace ChengDun {
         }
         internal void ApplyStartup(StartupSnapshot snapshot,DateTime now) {
             int changes=startup.Apply(snapshot,now);
+            CountStartup(changes);
             foreach(var row in startup.Changes.Take(changes).Reverse())
                 Record("启动项",row.Change+"　"+row.Name,row.Detail,row.At);
             Set("LaunchSummary",startup.Summary);
@@ -118,6 +119,7 @@ namespace ChengDun {
         }
         internal void ShowFile(FileReview result) {
             reviewed=result;RefreshReviewTrust();
+            if(result!=null && !string.IsNullOrWhiteSpace(result.File))insights.Review(result.File,result.Hash,result.Verified);
             Set("ReviewState",result==null?"选择一个程序开始核验":result.Status);
             Get<TextBlock>("ReviewState").Foreground=result==null || result.Verified || result.Checked==default(DateTime)?
                 Brushes.Teal:Brushes.SaddleBrown;

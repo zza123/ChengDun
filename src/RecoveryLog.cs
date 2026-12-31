@@ -42,6 +42,19 @@ namespace ChengDun {
             if(data!=null && !a.HasValue && !b.HasValue)throw new InvalidDataException();
             Backup=a;Drill=b;expected=data;loaded=true;
         }
+        internal string ArchiveInvalid() {
+            Check(dir);
+            using(var lease=new FileStream(file+".lock",FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)){
+                try {Load();}
+                catch(InvalidDataException) {
+                    Check(file);
+                    var backup=file+"."+Guid.NewGuid().ToString("N")+".bak";
+                    File.Move(file,backup);
+                    return backup;
+                }
+                throw new IOException("Record changed");
+            }
+        }
         internal void Save(DateTime? backup,DateTime? drill,DateTime today) {
             if((!backup.HasValue && !drill.HasValue) || backup>today.Date || drill>today.Date)throw new ArgumentException();
             Change("v1|"+Stamp(backup)+"|"+Stamp(drill));
@@ -76,17 +89,29 @@ namespace ChengDun {
             string status=(Backup.HasValue?"距上次备份 "+(today-Backup.Value).Days+" 天":"未登记备份")+
                 (Drill.HasValue?"　·　距上次演练 "+(today-Drill.Value).Days+" 天":"　·　未登记恢复演练");
             if(Backup>Drill)status+="。备份晚于演练，建议抽查新版备份。";
-            else if(!Drill.HasValue || (today-Drill.Value).Days>=90)status+="。建议安排恢复演练。";
+            if(!Drill.HasValue || (today-Drill.Value).Days>=90)status+="。建议安排恢复演练。";
             return status;
         }
     }
     public sealed partial class Shell {
         RecoveryLog recovery;
+        void BindDateEdits() {
+            Get<DatePicker>("BackupDate").SelectedDateChanged+=(s,e)=>UpdateDates();
+            Get<DatePicker>("DrillDate").SelectedDateChanged+=(s,e)=>UpdateDates();
+        }
         void InitRecoveryLog() {
             try {recovery=new RecoveryLog(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));}
             catch(Exception) {
                 DatesError();Enable("SaveDates",false);Enable("ReloadDates",false);return;
             }
+            Click("RepairDates",()=>{
+                if(!Confirm("保留损坏的登记文件并重建","将格式错误的日期登记移至同目录的独立 .bak 文件，重新开始登记。不会改动实际备份。"))return;
+                try {
+                    string archive=recovery.ArchiveInvalid();
+                    LoadDates();
+                    Set("RecoveryState","已保留原登记，请重新填写并保存。副本位置　"+archive);
+                }catch(Exception){DatesError();}
+            });
             Click("SaveDates",SaveDates);Click("ReloadDates",LoadDates);
             Click("ClearDates",()=>{
                 if(!Confirm("清除备份登记","只删除手动登记的两个日期。实际备份文件、时间线和基线均不受影响。"))return;
@@ -94,14 +119,36 @@ namespace ChengDun {
             });
             LoadDates();
         }
-        void DatesError(){Set("RecoveryState","未能更新登记。请检查文件权限和格式，重新读取后再试。");}
+        DateTime displayedDay;
+        bool datesReady;
+        void RefreshRecoveryDay(){
+            if(displayedDay!=DateTime.Today)UpdateDates();
+        }
+        void UpdateDates(){
+            if(!datesReady)return;
+            displayedDay=DateTime.Today;
+            bool draft=Get<DatePicker>("BackupDate").SelectedDate!=recovery.Backup ||
+                Get<DatePicker>("DrillDate").SelectedDate!=recovery.Drill;
+            Set("RecoveryState",(draft?"有未保存的修改。已保存记录　":"")+recovery.Summary(displayedDay));
+        }
+        void DatesError(bool invalid=false){
+            datesReady=false;
+            Enable("ClearDates",false);Enable("SaveDates",false);
+            Get<Button>("RepairDates").Visibility=invalid?System.Windows.Visibility.Visible:System.Windows.Visibility.Collapsed;
+            Set("RecoveryState",invalid?"登记格式损坏。可重新读取或保留原件并重建。":"登记未更新，当前输入未经确认。请检查文件占用、权限或其他实例的修改，重新读取后再试。");
+        }
         void LoadDates() {
             try {
-                recovery.Load();
+                datesReady=false;recovery.Load();
                 Get<DatePicker>("BackupDate").SelectedDate=recovery.Backup;
                 Get<DatePicker>("DrillDate").SelectedDate=recovery.Drill;
                 Enable("ClearDates",recovery.Backup.HasValue || recovery.Drill.HasValue);
-                Set("RecoveryState",recovery.Summary(DateTime.Today));
+                Get<Button>("RepairDates").Visibility=System.Windows.Visibility.Collapsed;
+                Enable("SaveDates",true);datesReady=true;UpdateDates();
+            }catch(InvalidDataException){
+                Get<DatePicker>("BackupDate").SelectedDate=null;
+                Get<DatePicker>("DrillDate").SelectedDate=null;
+                DatesError(true);
             }catch(Exception){DatesError();}
         }
         void SaveDates() {

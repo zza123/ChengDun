@@ -15,8 +15,8 @@ using System.Text;
 using Microsoft.Win32;
 
 [assembly:AssemblyTitle("澄盾 · 个人安全中心")]
-[assembly:AssemblyVersion("0.6.0.0")]
-[assembly:AssemblyFileVersion("0.6.0.0")]
+[assembly:AssemblyVersion("0.6.1.0")]
+[assembly:AssemblyFileVersion("0.6.1.0")]
 namespace ChengDun {
     public static class Entry {
         [STAThread] public static int Main(string[] args) {
@@ -91,7 +91,7 @@ namespace ChengDun {
                 Window=(Window)XamlReader.Load(stream);
             views=new[]{"Home","Net","Alerts","Dns","Startup","SignaturePage","BaselinePage","FirewallPage","TimelinePage","ProgramPage","Settings"}.Select(Get<FrameworkElement>).ToArray();
             InitProtection();
-            InitAccess();InitUpdateReview();InitReviewTrust();InitReviewPages();InitHistory();InitProgramPage();
+            InitAccess();BindDateEdits();InitUpdateReview();InitReviewTrust();InitReviewPages();InitHistory();InitProgramPage();
             var nav=Get<ListBox>("Nav");
             nav.SelectionChanged+=(s,e)=>Navigate();
             foreach(var pair in new[]{Tuple.Create("GoNet",1),Tuple.Create("GoAlerts",2),Tuple.Create("GoDns",3)})
@@ -153,7 +153,9 @@ namespace ChengDun {
                         Get<CheckBox>("Outliers").IsChecked=true;
                         FilterBaseline();
                     }
-                    Get<ListBox>("Nav").SelectedIndex=toastPage;Window.WindowState=WindowState.Normal;Window.Activate();
+                    Get<ListBox>("Nav").SelectedIndex=toastPage;
+                    if(toastPage==2)FocusAlert(toastTarget);
+                    Window.WindowState=WindowState.Normal;Window.Activate();
                 };
             } catch { /* In-window alerts still work without a notification area. */ }
             try {SystemEvents.PowerModeChanged+=PowerChanged;listening=true;}
@@ -175,6 +177,7 @@ namespace ChengDun {
             int index=Page;if(index<0) return;
             for(int i=0;i<views.Length;i++) views[i].Visibility=i==index?Visibility.Visible:Visibility.Collapsed;
             Set("Heading",headings[index]);Set("Subheading",subtitles[index]);ActionState();
+            if(index==10) RefreshRecoveryDay();
             if(index==1) Filter();
             if(index==3 && !changing && !checking) Devices();
             if(index==6) FilterBaseline();
@@ -266,7 +269,7 @@ namespace ChengDun {
             }
             finally{
                 busy=false;
-                if(!disposed){CaptureState();RefreshReviewTrust();FlushNotifications();}
+                if(!disposed){CaptureState();RefreshRecoveryDay();RefreshReviewTrust();FlushNotifications();}
             }
         }
         public void Display(List<Peer> current,Notice[] notes) {
@@ -287,13 +290,14 @@ namespace ChengDun {
             if(changed){
                 foreach(var notice in notes.TakeWhile(x=>x!=alerts.FirstOrDefault()).Reverse()) {
                     timeline.AddNotice(notice);
-                    batch.Add(2,1,notice.Level=="优先核实");
+                    batch.AddAlert(notice);
                 }
                 QueueTimelineRefresh();
                 var grid=Get<DataGrid>("Events");
                 var prior=grid.SelectedItem as Notice;
                 alerts=notes;grid.ItemsSource=alerts;
-                grid.SelectedItem=Page==2 && alerts.Contains(prior)?prior:alerts.FirstOrDefault();
+                grid.SelectedItem=firstAlerts?alerts.FirstOrDefault():alerts.Contains(prior)?prior:null;
+                firstAlerts=false;
                 Set("Warnings",alerts.Length.ToString());
                 Set("AlertSummary","本次会话  ·  "+alerts.Length+" 条提醒");
                 Get<TextBlock>("Warnings").Foreground=Brushes.DarkOrange;
@@ -310,19 +314,20 @@ namespace ChengDun {
                    .IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0).OrderBy(p=>p.Program).ThenBy(p=>p.Pid).ThenBy(p=>p.Address).ToList();
             updatingPeers=true;
             try {
-                grid.ItemsSource=visible;
+                RefreshRows(grid,visible);
                 grid.SelectedItem=selected==null?null:visible.FirstOrDefault(p=>p.Key==selected.Key);
             } finally {updatingPeers=false;}
             PeerSelection();
             Set("NetSummary",(frozenPeers!=null?"画面已冻结，监测仍在继续。  ":"")+visible.Count+" 条记录   ·   当前 TCP 连接和本轮观测到的公网发送   ·   已排除回环");
         }
+        bool firstAlerts=true;
         void Detail(){
             var n=Get<DataGrid>("Events").SelectedItem as Notice;
             Enable("CheckNotice",!inspecting && n!=null && Signature.ProgramFile(n.ProgramPath));
             Set("ProgramIdentity",n==null?"":n.Identity);
             Get<TextBlock>("ProgramIdentity").Visibility=n==null?Visibility.Collapsed:Visibility.Visible;
             Get<ScrollViewer>("EvidenceScroll").ScrollToTop();
-            Set("Evidence",n==null?"尚无命中规则的活动。":n.Evidence);
+            Set("Evidence",n==null?(alerts.Length==0?"尚无命中规则的活动。":"原提醒已移出列表或未选中，请重新选择。"):n.Evidence);
             Set("Advice",n==null?"没有提醒不能证明设备安全。增强模式可关联敏感路径读取和外发量。":n.Advice);
         }
         internal static string Report(Notice[] entries,string gaps) {

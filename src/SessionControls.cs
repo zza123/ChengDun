@@ -10,6 +10,13 @@ namespace ChengDun {
     // Counts only. No paths, addresses or individual event details in lock-screen notifications.
     internal sealed class ToastBatch {
         int alerts,urgent,changes,targets;
+        Notice pending;
+        internal Notice Delivered {get;private set;}
+        internal void AddAlert(Notice item) {
+            bool priority=item.Level=="优先核实";
+            if(priority || urgent==0) pending=item;
+            Add(2,1,priority);
+        }
         DateTime last;
         bool wasUrgent;
         internal void Add(int page,int count,bool priority=false) {
@@ -28,10 +35,10 @@ namespace ChengDun {
             string text=string.Join("，",new[]{
                 alerts==0?null:"提醒 "+alerts+" 条"+(urgent>0?"（优先核实 "+urgent+" 条）":""),
                 changes==0?null:"启动项变化 "+changes+" 项",targets==0?null:"新对端 "+targets+" 个"}.Where(x=>x!=null));
-            last=now;wasUrgent=priority;Clear();
+            Delivered=page==2?pending:null;last=now;wasUrgent=priority;Clear();
             return text+"。请打开澄盾核对。";
         }
-        internal void Clear(){alerts=urgent=changes=targets=0;}
+        internal void Clear(){pending=null;alerts=urgent=changes=targets=0;}
     }
     public sealed partial class Shell {
         readonly ToastBatch batch=new ToastBatch();
@@ -57,7 +64,7 @@ namespace ChengDun {
             string msg=batch.Take(DateTime.UtcNow,locked,Get<ComboBox>("ToastMode").SelectedIndex,out page,out priority);
             if(msg==null)return;
             try {
-                toastPage=page;
+                toastPage=page;toastTarget=batch.Delivered;
                 tray.ShowBalloonTip(5000,priority?"澄盾 · 优先核实":"澄盾 · 活动摘要",msg,
                     priority?System.Windows.Forms.ToolTipIcon.Warning:System.Windows.Forms.ToolTipIcon.Info);
             } catch {Set("ToastHint","托盘通知不可用。请在应用内查看提醒和时间线。");}

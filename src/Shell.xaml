@@ -80,7 +80,7 @@
    </StackPanel>
    <StackPanel DockPanel.Dock="Bottom" Margin="24,0,0,18">
     <TextBlock Name="Account" Foreground="#B3C7D9" FontSize="13"/>
-    <TextBlock Text="个人版   /   0.6.0  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
+    <TextBlock Text="个人版   /   0.6.1  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
    </StackPanel>
    <ListBox Name="Nav" Background="Transparent" BorderThickness="0" Margin="12,0" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Margin="0,3,14,0"/><TextBlock Text="安全概览"/></StackPanel></ListBoxItem>
@@ -188,7 +188,10 @@
    <Grid Grid.Row="1" Name="Alerts" Visibility="Collapsed">
     <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <Border Style="{StaticResource Tile}"><DockPanel>
-     <TextBlock Name="AlertSummary" DockPanel.Dock="Top" Text="本次会话还没有提醒" Style="{StaticResource H2}" Margin="0,0,0,15"/>
+     <DockPanel DockPanel.Dock="Top">
+      <Button DockPanel.Dock="Right" Name="PendingAlerts" Content="待核对提醒" Style="{StaticResource Secondary}" Padding="12,6" Margin="4,0,0,8"/>
+      <TextBlock Name="AlertSummary" Text="本次会话还没有提醒" Style="{StaticResource H2}" Margin="0,0,0,15"/>
+     </DockPanel>
      <DataGrid Name="Events"><DataGrid.Columns>
       <DataGridTextColumn Header="时间" Width="88" Binding="{Binding Clock}"/>
       <DataGridTextColumn Header="级别" Width="95" Binding="{Binding Level}"/>
@@ -308,7 +311,7 @@
       <TextBlock Text="粘贴从发布者可信渠道单独取得的 SHA256，再选择本地安装包或 ZIP。只比对文件内容，不运行安装程序。" Style="{StaticResource Hint}" Margin="0,7,0,8"/>
       <DockPanel>
        <Button DockPanel.Dock="Right" Name="ComparePackage" IsEnabled="False" Content="选择文件并核对" Padding="12,7" Margin="10,0,0,0"/>
-       <TextBox Name="ExpectedHash" AutomationProperties.Name="发布者提供的 SHA256" FontFamily="Consolas" Padding="8,6" ToolTip="输入 64 位十六进制 SHA256"/>
+       <TextBox Name="ExpectedHash" AutomationProperties.Name="发布者提供的 SHA256" FontFamily="Consolas" Padding="8,6" ToolTip="粘贴 SHA-256 摘要或校验清单中的一行"/>
       </DockPanel>
       <TextBlock Name="DigestResult" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
      </StackPanel></Border>
@@ -432,6 +435,7 @@
       <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto"><TextBlock Name="TimelineDetail" TextWrapping="Wrap" LineHeight="23"/></ScrollViewer>
       <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
        <Button Name="ReviewEvent" Content="标为已核对"/>
+       <Button Name="NextPending" Style="{StaticResource Secondary}" Content="下一条未核对" Margin="10,0,0,0"/>
        <Button Name="OpenNotice" Style="{StaticResource Secondary}" Content="查看原提醒" Margin="10,0,0,0" Visibility="Collapsed"/>
       </StackPanel>
      </StackPanel>
@@ -535,6 +539,7 @@
       <WrapPanel>
        <Button Name="SaveDates" Content="保存登记" Padding="14,8"/>
        <Button Name="ReloadDates" Content="重新读取" Padding="14,8" Style="{StaticResource Secondary}" Margin="9,0"/>
+       <Button Name="RepairDates" Visibility="Collapsed" Content="备份并重建" Padding="12,8" Margin="0,0,6,0"/>
        <Button Name="ClearDates" Content="清除登记" Padding="14,8" IsEnabled="False" Style="{StaticResource Secondary}"/>
       </WrapPanel>
      </StackPanel></Border>

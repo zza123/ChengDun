@@ -16,7 +16,7 @@ namespace ChengDun {
         string exactPath;
         bool updatingPeers;
         void InitProtection() {
-            Get<TextBox>("BaselineSearch").TextChanged+=(s,e)=>{exactPath=null;FilterBaseline();};
+            Get<TextBox>("BaselineSearch").TextChanged+=(s,e)=>{exactPath=null;missingPeer=false;FilterBaseline();};
             Get<CheckBox>("Outliers").Click+=(s,e)=>FilterBaseline();
             Get<DataGrid>("BaselineGrid").SelectionChanged+=(s,e)=>BaselineSelection();
             Click("SetBase",()=>EditBaseline(false));Click("DropBase",()=>EditBaseline(true));
@@ -32,7 +32,8 @@ namespace ChengDun {
                 if(!CanFollow(row)) return;
                 Get<CheckBox>("Outliers").IsChecked=false;
                 Get<TextBox>("BaselineSearch").Text=row.Location;
-                exactPath=row.Location;
+                exactPath=row.Location.Trim();
+                followPeer=row;
                 Get<ListBox>("Nav").SelectedIndex=6;
             });
             Get<TextBox>("RuleSearch").TextChanged+=(s,e)=>FilterRules();
@@ -52,9 +53,11 @@ namespace ChengDun {
             Get<TextBox>("TimelineSearch").TextChanged+=(s,e)=>FilterTimeline();
             Get<CheckBox>("PendingOnly").Checked+=(s,e)=>FilterTimeline();
             Get<CheckBox>("PendingOnly").Unchecked+=(s,e)=>FilterTimeline();
-            Click("StorageError",()=>Get<ListBox>("Nav").SelectedIndex=10);
+            Click("StorageError",()=>{Get<ListBox>("Nav").SelectedIndex=10;Get<ScrollViewer>("Settings").ScrollToTop();});
             Get<CheckBox>("PriorOnly").Checked+=(s,e)=>FilterTimeline();
             Get<CheckBox>("PriorOnly").Unchecked+=(s,e)=>FilterTimeline();
+            Click("PendingAlerts",PendingAlerts);
+            Click("NextPending",NextPending);
             Click("OpenNotice",OpenOriginal);
             var categories=Get<ComboBox>("TimelineKind");
             categories.ItemsSource=new[]{"全部类别","体检","联网","基线","提醒","启动项","签名","DNS","防火墙","监测"};
@@ -90,8 +93,9 @@ namespace ChengDun {
             var grid=Get<DataGrid>("TimelineGrid");var previous=SelectedEntry;
             var rows=timeline.Filter(Get<ComboBox>("TimelineKind").SelectedItem as string,Get<TextBox>("TimelineSearch").Text,
                 Get<CheckBox>("PendingOnly").IsChecked==true,Get<CheckBox>("PriorOnly").IsChecked==true);
-            grid.ItemsSource=rows;
+            RefreshRows(grid,rows);
             grid.SelectedItem=rows.Contains(previous)?previous:rows.FirstOrDefault();
+            Enable("NextPending",rows.Any(x=>!x.Reviewed));
             Set("TimelineSummary","显示 "+rows.Length+" / "+timeline.Count+" 条　·　"+
                 (historyDays>0?"本地保留 "+historyDays+" 天":"仅本次会话")+(timeline.FutureDates?"　·　有未来时间记录，请核对系统时钟":"　·　核对标记不影响系统规则。"));
             TimelineSelection();ActionState();
@@ -161,6 +165,8 @@ namespace ChengDun {
             Get<Button>("CapacityWarning").Visibility=baseline.Full?Visibility.Visible:Visibility.Collapsed;
             Set("BaseBadge",baseline.Full?"已满":n==0?"":n>99?"99+":n.ToString());
         }
+        Peer followPeer;
+        bool missingPeer;
         void FilterBaseline() {
             string q=Get<TextBox>("BaselineSearch").Text.Trim();
             bool only=Get<CheckBox>("Outliers").IsChecked==true;
@@ -171,14 +177,19 @@ namespace ChengDun {
                  (x.Program+" "+x.Path+" "+x.Transport+" "+x.Target).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0))
                 .OrderByDescending(x=>x.State=="新对端").ThenBy(x=>x.Program).ThenBy(x=>x.Target).ToArray();
             grid.ItemsSource=rows;
-            grid.SelectedItem=rows.Contains(before)?before:rows.FirstOrDefault();
+            if(followPeer!=null) {
+                grid.SelectedItem=rows.FirstOrDefault(x=>NetworkBaseline.Matches(x,followPeer));
+                missingPeer=grid.SelectedItem==null;
+                if(!missingPeer)grid.ScrollIntoView(grid.SelectedItem);
+            } else grid.SelectedItem=rows.Contains(before)?before:missingPeer?null:rows.FirstOrDefault();
             Set("BaselineSummary","显示 "+rows.Length+" / "+all.Length+" 个对端　·　新对端 "+all.Count(x=>x.State=="新对端")+
                 (baseline.Full?"　·　容量已满，可清除单个程序记录":""));
             BaselineSelection();
+            followPeer=null;
         }
         void BaselineSelection() {
             var p=SelectedPeer;
-            Set("BaseDetail",p==null?"暂无匹配的公网记录。":p.Path+"\n"+p.Transport+"　"+p.Target+
+            Set("BaseDetail",p==null?(missingPeer?"目标连接不在基线列表中，请重新选择。":"暂无匹配的公网记录。"):p.Path+"\n"+p.Transport+"　"+p.Target+
                 (p.Samples==0?"　·　已恢复基线，本次尚未观测":"　·　首次 "+p.First.ToString("MM-dd HH:mm:ss")+"　最近 "+p.Last.ToString("MM-dd HH:mm:ss")));
             bool set=p!=null && p.State!="观察中";
             Get<Button>("SetBase").Content=set?"更新整组基线":"建立整组基线";

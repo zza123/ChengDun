@@ -48,11 +48,12 @@ namespace ChengDun {
             Set("LaunchWarning",startup.Warning);
             Get<TextBlock>("LaunchWarning").Visibility=startup.Warning==""?Visibility.Collapsed:Visibility.Visible;
             Set("LaunchBadge",startup.Changes.Count==0?"":startup.Changes.Count.ToString());
-            FilterStartup();
+            FilterStartup(true);
             if(Page==9) RefreshPrograms();
             batch.Add(4,changes);
         }
-        void FilterStartup() {
+        bool startupLost;
+        void FilterStartup(bool refresh=false) {
             bool history=Get<CheckBox>("ChangesOnly").IsChecked==true;
             string q=Get<TextBox>("LaunchFilter").Text.Trim();
             var list=Get<DataGrid>("LaunchList");
@@ -63,12 +64,15 @@ namespace ChengDun {
             list.Columns[0].Visibility=list.Columns[1].Visibility=history?Visibility.Visible:Visibility.Collapsed;
             list.ItemsSource=visible;
             list.SelectedItem=visible.FirstOrDefault(x=>x==before || (!history && before!=null &&
-                x.Source==before.Source && x.Name==before.Name))??visible.FirstOrDefault();
+                x.Source==before.Source && x.Name==before.Name && x.Digest==before.Digest &&
+                string.Equals(x.ProgramPath,before.ProgramPath,StringComparison.OrdinalIgnoreCase)));
+            startupLost=refresh && list.SelectedItem==null && (before!=null || startupLost);
+            if(!startupLost && list.SelectedItem==null)list.SelectedItem=visible.FirstOrDefault();
             LaunchSelection();
         }
         void LaunchSelection() {
             var row=Get<DataGrid>("LaunchList").SelectedItem as StartupItem;
-            Set("LaunchDetail",row!=null?row.Detail:Get<TextBox>("LaunchFilter").Text.Trim()!=""?"没有符合筛选条件的项目。":
+            Set("LaunchDetail",row!=null?row.Detail:startupLost?"原启动项已变更或移除，请重新选择。":Get<TextBox>("LaunchFilter").Text.Trim()!=""?"没有符合筛选条件的项目。":
                 Get<CheckBox>("ChangesOnly").IsChecked==true?"本次会话尚未记录到启动项变化。":"暂时没有可展示的启动项目。");
             Enable("LaunchInspect",!inspecting && row!=null && row.Change!="移除" && Signature.ProgramFile(row.ProgramPath));
         }
@@ -88,6 +92,7 @@ namespace ChengDun {
             var prior=reviewed;
             inspecting=true;
             Get<ListBox>("Nav").SelectedIndex=5;
+            Get<ScrollViewer>("SignaturePage").ScrollToTop();
             ShowFile(new FileReview{File=path,Status="正在读取签名和文件摘要…",Note="正在核对当前磁盘文件，请稍候。"});
             try {
                 var result=await Task.Run(()=>Signature.Inspect(path));

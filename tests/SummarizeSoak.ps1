@@ -23,7 +23,7 @@ do {
         elseif($watch -and $ended){'进程已退出，未写入完成标记。请检查错误日志。'}
         else{'尚无完成标记。'}
     $lines=@(
-        '澄盾 0.6.0   /   WPF 合成数据长测'
+        '澄盾 0.6.1   /   WPF 合成数据长测'
         ('统计时间   '+(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
         ('累计秒数   '+$last.elapsed_sec+'     采样轮数   '+$last.samples)
         ('进程工作集   '+$last.working_set_mib+' MiB     采样峰值   '+$peak+' MiB')

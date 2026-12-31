@@ -92,6 +92,11 @@ namespace ChengDun {
                 "trust stays active before the one-hour boundary");
             expiry.Observe(valid,t0.AddHours(1));
             ReviewTrustNotice expired=expiry.NoticeFor(PathA);
+            ok(!expiry.Grant(valid,TimeSpan.FromHours(1),t0.AddHours(2)),"expired evidence cannot be used again");
+            var single=new ReviewTrustStore();
+            single.Grant(valid,TimeSpan.FromHours(1),t0);
+            single.Grant(second,TimeSpan.FromHours(1),t0);
+            ok(single.Revoke(single.RecordFor(PathA)) && single.ActiveCount==1 && single.Match(second)!=null,"individual revocation preserves other paths");
             ok(expiry.ActiveCount==0 && expiry.Match(valid)==null && expired!=null &&
                expired.Reason=="expired" && expired.Text.IndexOf("到期",StringComparison.Ordinal)>=0,
                 "trust expires at the one-hour boundary");

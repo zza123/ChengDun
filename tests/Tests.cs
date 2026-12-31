@@ -360,6 +360,7 @@ namespace ChengDun {
                 if(args.Length==2 && args[0]=="--soak")return Shell.Soak(int.Parse(args[1]));
                 if(args.Length==1 && args[0]=="--loopback"){Loopback();return 0;}
                 StageTests.Run(Ok);
+                Shell.Patch061(Ok);
                 RecoveryLogTests.Run(Ok);
                 RouteReviewTests.Run(Ok);
                 ReviewTrustTests.Run(Ok);

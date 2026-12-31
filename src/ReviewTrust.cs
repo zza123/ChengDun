@@ -9,6 +9,7 @@ namespace ChengDun {
     // This module never reads files, persists state, changes system settings,
     // filters detections or suppresses notices.
     internal sealed class ReviewTrustRecord {
+        internal FileReview Evidence;
         public string Path,Hash,Publisher;
         public DateTime VerifiedAt,GrantedAt,ExpiresAt;
         public TimeSpan Duration;
@@ -90,6 +91,7 @@ namespace ChengDun {
             ReviewTrustRecord record;
             if(!records.TryGetValue(current.File,out record)) return;
             if(SameIdentity(current,record)) {
+                record.Evidence=current;
                 notices.Remove(record.Path);
                 return;
             }
@@ -114,6 +116,15 @@ namespace ChengDun {
             Remember(record.Path,reason,text,now);
         }
 
+        readonly System.Runtime.CompilerServices.ConditionalWeakTable<FileReview,object> expiredEvidence=
+            new System.Runtime.CompilerServices.ConditionalWeakTable<FileReview,object>();
+        internal bool RequiresReview(FileReview review) {
+            object value;
+            return review!=null && expiredEvidence.TryGetValue(review,out value);
+        }
+        internal bool Revoke(ReviewTrustRecord item) {
+            return item!=null && RecordFor(item.Path)==item && records.Remove(item.Path);
+        }
         internal bool Grant(FileReview review,TimeSpan duration,DateTime now) {
             if(highWater.HasValue && now<highWater.Value) {
                 clockBehind=true;
@@ -124,13 +135,14 @@ namespace ChengDun {
             clockBehind=false;
             highWater=now;
             PruneExpired(now);
+            if(RequiresReview(review))return false;
             string path=review.File;
             if(records.Count>=128 && !records.ContainsKey(path))return false;
             var record=new ReviewTrustRecord {
                 Path=path,
                 Hash=CleanHash(review.Hash),
                 Publisher=CleanPublisher(review.Publisher),
-                VerifiedAt=review.Checked,
+                Evidence=review,VerifiedAt=review.Checked,
                 GrantedAt=now,
                 ExpiresAt=now.Add(duration),
                 Duration=duration
@@ -197,6 +209,7 @@ namespace ChengDun {
             foreach(string key in expired) {
                 ReviewTrustRecord record;
                 if(!records.TryGetValue(key,out record)) continue;
+                expiredEvidence.GetOrCreateValue(record.Evidence);
                 records.Remove(key);
                 Remember(record.Path,"expired",
                     "此文件的信任已到期（"+ReviewTrustText.Expires(record.ExpiresAt)+"）。只标记核验时的版本，重新核验并手动确认后才能确认当前文件。",now);
@@ -333,6 +346,21 @@ namespace ChengDun {
             stack.Children.Add(reviewTrustState);
             stack.Children.Add(row);
             stack.Children.Add(reviewTrustSummary);
+            var manage=new Button{Content="查看与逐项撤销",HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,6,0,4)};
+            manage.Click+=(sender,args)=>{
+                RefreshReviewTrust();
+                var menu=new ContextMenu{PlacementTarget=manage};
+                foreach(var item in reviewTrustStore.Snapshot()){
+                    var selected=item;
+                    var entry=new MenuItem{Header="撤销　"+item.Path+"　·　"+item.Publisher+"　至 "+ReviewTrustText.Expires(item.ExpiresAt),
+                        ToolTip="核验时间　"+item.VerifiedAt.ToString("g")+"\nSHA-256　"+item.Hash};
+                    entry.Click+=(o,e)=>{reviewTrustStore.Revoke(selected);RefreshReviewTrust();};
+                    menu.Items.Add(entry);
+                }
+                if(menu.Items.Count==0)menu.Items.Add(new MenuItem{Header="暂无有效标记",IsEnabled=false});
+                menu.IsOpen=true;
+            };
+            stack.Children.Add(manage);
             stack.Children.Add(reviewTrustHint);
             reviewTrustCard.Child=stack;
 
@@ -378,6 +406,8 @@ namespace ChengDun {
                 color=Brushes.Teal;
             } else if(pending) {
                 text="正在重新核验当前文件。核验完成前不确认当前磁盘文件。已有标记只针对上次核验的版本。";
+            } else if(notice!=null && notice.Reason=="expired" && eligible && !reviewTrustStore.RequiresReview(reviewed)) {
+                text="已重新核验，请核对版本后手动确认。";
             } else if(notice!=null && notice.Path!=null) {
                 text=notice.Text;
                 color=Brushes.SaddleBrown;
@@ -404,7 +434,7 @@ namespace ChengDun {
             reviewTrustGrant.Content="确认信任 "+ReviewTrustStore.DurationLabels[index];
             bool full=count>=128 && record==null;
             if(full)reviewTrustSummary.Text="已达到 128 个标记上限。请先撤销或等待到期。";
-            bool interactive=eligible && !pending && !reviewTrustStore.ClockBehind && !full;
+            bool interactive=eligible && !reviewTrustStore.RequiresReview(reviewed) && !pending && !reviewTrustStore.ClockBehind && !full;
             reviewTrustGrant.IsEnabled=interactive;
             reviewTrustDuration.IsEnabled=interactive;
             reviewTrustRevoke.IsEnabled=count>0;
@@ -423,7 +453,7 @@ namespace ChengDun {
         void GrantReviewTrust() {
             if(!reviewTrustReady || disposed) return;
             FileReview current=reviewed;
-            if(ReviewTrustStore.IsPending(current) || ReviewTrustStore.IneligibleReason(current)!=null) {
+            if(reviewTrustStore.RequiresReview(current) || ReviewTrustStore.IsPending(current) || ReviewTrustStore.IneligibleReason(current)!=null) {
                 RefreshReviewTrust();
                 return;
             }

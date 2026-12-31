@@ -99,6 +99,12 @@ namespace ChengDun {
         static string EndpointKey(string transport,string address,int port) {
             return transport+"|"+address+":"+port;
         }
+        internal static bool Matches(BaselineRow row,Peer peer) {
+            string path,program,transport,address;int port;
+            return TryEndpoint(peer,out path,out program,out transport,out address,out port) &&
+                string.Equals(row.Path,path,StringComparison.OrdinalIgnoreCase) && row.Transport==transport &&
+                row.Address==address && row.Port==port;
+        }
         static bool TryEndpoint(Peer p,out string path,out string program,out string transport,out string address,out int port) {
             path=null;program=null;transport=null;address=null;port=0;
             if(p==null) return false;

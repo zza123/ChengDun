@@ -44,6 +44,17 @@ namespace ChengDun {
         internal static bool Valid(string digest) {
             return digest!=null && digest.Length==64 && digest.All(Uri.IsHexDigit);
         }
+        internal static bool ParseLine(string input,out string digest,out string name) {
+            string line=(input??"").Trim();
+            digest=line.Length<64?line:line.Substring(0,64);
+            name="";
+            if(!Valid(digest))return false;
+            if(line.Length==64)return true;
+            if(line[64]!=' ' && line[64]!='\t')return false;
+            name=line.Substring(64).TrimStart();
+            if(name.StartsWith("*"))name=name.Substring(1);
+            return name.Length>0 && name.IndexOfAny(Path.GetInvalidFileNameChars())<0 && !name.Any(char.IsControl);
+        }
         internal static bool Matches(string path,string digest) {
             if(!Valid(digest))throw new ArgumentException();
             string local=Path.GetFullPath(path);
@@ -59,8 +70,11 @@ namespace ChengDun {
             Click("UpdateHistory",ReadUpdateHistory);
             Click("ComparePackage",ComparePackage);
             Get<TextBox>("ExpectedHash").TextChanged+=(s,e)=>{
-                Set("DigestResult","");
-                Enable("ComparePackage",UpdateReview.Valid(Get<TextBox>("ExpectedHash").Text.Trim()));
+                string digest,name;
+                string input=Get<TextBox>("ExpectedHash").Text;
+                bool valid=UpdateReview.ParseLine(input,out digest,out name);
+                Set("DigestResult",valid?(name==""?"":"清单文件　"+name):input.Length==0?"":"请粘贴 64 个十六进制字符或一行 SHA256SUMS 校验值及文件名。");
+                Enable("ComparePackage",valid);
             };
         }
         async void ReadUpdateHistory() {
@@ -72,11 +86,14 @@ namespace ChengDun {
             finally{if(!disposed)Enable("UpdateHistory",true);}
         }
         async void ComparePackage() {
-            var input=Get<TextBox>("ExpectedHash");string digest=input.Text.Trim();
-            if(!UpdateReview.Valid(digest))return;
+            var input=Get<TextBox>("ExpectedHash");string digest,name;
+            if(!UpdateReview.ParseLine(input.Text,out digest,out name))return;
             var dialog=new OpenFileDialog {Title="选择待核对的本机更新包",CheckFileExists=true,DereferenceLinks=false,
                 Filter="安装包与归档|*.msi;*.exe;*.zip;*.msix;*.msu"};
             if(dialog.ShowDialog(Window)!=true)return;
+            if(name!="" && !string.Equals(name,System.IO.Path.GetFileName(dialog.FileName),StringComparison.OrdinalIgnoreCase)){
+                Set("DigestResult","所选文件名与清单不符，请核对后选择 "+name+"。");return;
+            }
             input.IsEnabled=false;Enable("ComparePackage",false);
             Set("DigestResult","正在计算文件摘要…");
             try {

@@ -1,4 +1,4 @@
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
 using System;
 using System.Linq;
 using System.ComponentModel;
@@ -15,9 +15,14 @@ namespace ChengDun {
         public string Name;
         public string[] Dns;
         public string Network="",Topology="";
+        public string RouteNote="";
         public int Connected;
         public string NetworkNote {
-            get {return Connected>1?"检测到 "+Connected+" 张有网关的联网网卡，仅操作所选网卡。系统查询也可能走其他网卡。":"";}
+            get {
+                string note=Connected>1?"检测到 "+Connected+" 张有网关的联网网卡，仅操作所选网卡。系统查询也可能走其他网卡。":"";
+                if(!string.IsNullOrEmpty(RouteNote)) note=(note.Length==0?"":note+"\n")+RouteNote;
+                return note;
+            }
         }
         public DnsPlan Plan;
         public string Problem;
@@ -119,8 +124,7 @@ namespace ChengDun {
         public static List<Adapter> Devices() {
             var store=new WindowsDnsStore(); var result=new List<Adapter>();
             var interfaces=NetworkInterface.GetAllNetworkInterfaces();
-            string topology=string.Join(",",interfaces.Where(n=>n.OperationalStatus==OperationalStatus.Up &&
-                n.NetworkInterfaceType!=NetworkInterfaceType.Loopback).Select(n=>n.Id).OrderBy(s=>s));
+            var route=RouteReview.Observe(interfaces);
             foreach(var n in interfaces) {
                 Guid id;
                 if(!Guid.TryParse(n.Id,out id) || n.NetworkInterfaceType==NetworkInterfaceType.Loopback) continue;
@@ -146,7 +150,8 @@ namespace ChengDun {
             int connected=result.Count(a=>a.Active);
             foreach(var n in result) {
                 n.Connected=connected;
-                n.Topology=topology;
+                n.Topology=route.TopologyKey;
+                n.RouteNote=RouteReview.Assess(route,n).NetworkNote;
                 if(n.Problem!=null) continue;
                 try {n.Plan=DnsPlan.Prepare(store,n,n.Backup);}
                 catch(Exception ex){n.Problem="暂停自动操作。"+ex.Message;}
@@ -224,19 +229,27 @@ namespace ChengDun {
         static extern int DnsQuery_W(string name,ushort type,uint flags,IntPtr servers,out IntPtr records,IntPtr reserved);
         [DllImport("dnsapi.dll",ExactSpelling=true)] static extern void DnsFree(IntPtr list,int freeType);
         public static string TestSystem() {
-            IntPtr head;
+            IntPtr head=IntPtr.Zero;
             int rc=DnsQuery_W("proto.on.quad9.net.",16,0x8|0x40|0x800,IntPtr.Zero,out head,IntPtr.Zero);
+            string raw=null;
+            bool sawTxt=false;
             try {
-                if(rc==0) for(IntPtr ptr=head;ptr!=IntPtr.Zero;) {
-                    var r=(TxtRecord)Marshal.PtrToStructure(ptr,typeof(TxtRecord));
-                    if(r.Type==16 && r.Count>0 && r.First!=IntPtr.Zero) {
-                        var value=Marshal.PtrToStringUni(r.First).Trim().TrimEnd('.').ToLowerInvariant();
-                        if(new[]{"do53-udp","do53-tcp","doh","dot","dnscrypt-udp","dnscrypt-tcp"}.Contains(value))
-                            return "本次系统查询到达 Quad9 · "+value+"。不代表所有应用都使用它。";
+                if(rc==0) {
+                    for(IntPtr ptr=head;ptr!=IntPtr.Zero;) {
+                        var r=(TxtRecord)Marshal.PtrToStructure(ptr,typeof(TxtRecord));
+                        if(r.Type==16 && r.Count>0) {
+                            string value=r.Count==1 && r.First!=IntPtr.Zero?Marshal.PtrToStringUni(r.First)??"":"";
+                            sawTxt=true;
+                            if(value.Length>0) {
+                                raw=value;
+                                if(ProtocolReview.Parse(value).Kind!=DnsProtocolKind.Unknown) break;
+                            }
+                        }
+                        ptr=r.Next;
                     }
-                    ptr=r.Next;
                 }
-                return "未能验证系统查询经过 Quad9。请检查 VPN、其他网卡和 DNS 可达性。"+(rc==0?"":"（"+rc+"）");
+                string message=raw!=null?ProtocolReview.Describe(raw):ProtocolReview.DescribeFailure(rc,sawTxt);
+                return message+"\n"+RouteReview.SystemSummary();
             } finally {if(head!=IntPtr.Zero) DnsFree(head,1);}
         }
     }

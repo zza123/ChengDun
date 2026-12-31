@@ -356,7 +356,14 @@ namespace ChengDun {
         }
         [STAThread] public static int Main(string[] args){
             try {
+                if(args.Length>0 && args[0]=="--capture")return CaptureBridge.Helper(args,true);
+                if(args.Length==2 && args[0]=="--soak")return Shell.Soak(int.Parse(args[1]));
                 if(args.Length==1 && args[0]=="--loopback"){Loopback();return 0;}
+                StageTests.Run(Ok);
+                RecoveryLogTests.Run(Ok);
+                RouteReviewTests.Run(Ok);
+                ReviewTrustTests.Run(Ok);
+                if(args.Length==1 && args[0]=="--stage")return 0;
                 Rules();DNS();HealthTests.Run(Ok);PlatformHealthTests.Run(Ok);ReviewTests.Run(Ok);
                 NetworkBaselineTests.Run(Ok);ProtectionTests.Run(Ok);ReviewFixTests.Run(Ok);
                 Shell.CheckRevision(Ok);ProgramReviewTests.Run(Ok);

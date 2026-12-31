@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -50,12 +50,7 @@ namespace ChengDun {
             Set("LaunchBadge",startup.Changes.Count==0?"":startup.Changes.Count.ToString());
             FilterStartup();
             if(Page==9) RefreshPrograms();
-            if(changes>0 && tray!=null) {
-                try {
-                    toastPage=4;
-                    tray.ShowBalloonTip(5000,"澄盾 · 启动配置发生变化","本轮发现 "+changes+" 项变化。打开启动项监测核对最近的安装或更新。",System.Windows.Forms.ToolTipIcon.Info);
-                } catch {}
-            }
+            batch.Add(4,changes);
         }
         void FilterStartup() {
             bool history=Get<CheckBox>("ChangesOnly").IsChecked==true;
@@ -117,7 +112,7 @@ namespace ChengDun {
             if(Page==9) ProgramSelection();
         }
         internal void ShowFile(FileReview result) {
-            reviewed=result;
+            reviewed=result;RefreshReviewTrust();
             Set("ReviewState",result==null?"选择一个程序开始核验":result.Status);
             Get<TextBlock>("ReviewState").Foreground=result==null || result.Verified || result.Checked==default(DateTime)?
                 Brushes.Teal:Brushes.SaddleBrown;

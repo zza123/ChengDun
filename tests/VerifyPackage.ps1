@@ -1,14 +1,14 @@
 ﻿$ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Split-Path $PSScriptRoot -Parent)
 $installer=New-Object -ComObject WindowsInstaller.Installer
-$db=$installer.OpenDatabase((Resolve-Path 'dist\ChengDun-0.5.2-x64.msi').Path,0)
-$dir=(Get-Item -LiteralPath 'dist\0.5.2\ChengDun').FullName
+$db=$installer.OpenDatabase((Resolve-Path 'dist\ChengDun-0.6.0-x64.msi').Path,0)
+$dir=(Get-Item -LiteralPath 'dist\0.6.0\ChengDun').FullName
 $view=$db.OpenView("SELECT Value FROM Property WHERE Property = 'ProductVersion'")
 $view.Execute()
 $productVersion=$view.Fetch().StringData(1)
 $view.Close()
 $appVersion=[Reflection.AssemblyName]::GetAssemblyName("$dir\ChengDun.exe").Version.ToString(3)
-if ($productVersion -ne '0.5.2' -or $appVersion -ne $productVersion) {throw "Version mismatch: $productVersion / $appVersion"}
+if ($productVersion -ne '0.6.0' -or $appVersion -ne $productVersion) {throw "Version mismatch: $productVersion / $appVersion"}
 Write-Output "PASS MSI and application versions ($productVersion)"
 $list=@(Get-ChildItem -LiteralPath $dir -File -Recurse)
 $view=$db.OpenView('SELECT * FROM File')
@@ -28,7 +28,7 @@ if($null -eq $view.Fetch()){throw 'Shortcut missing'}
 $view.Close()
 Write-Output "PASS MSI file names and sizes ($count), shortcut exists"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip=[IO.Compression.ZipFile]::OpenRead((Resolve-Path 'dist\ChengDun-0.5.2-portable.zip').Path)
+$zip=[IO.Compression.ZipFile]::OpenRead((Resolve-Path 'dist\ChengDun-0.6.0-portable.zip').Path)
 try{
     $entries=@($zip.Entries | Where-Object { $_.Name })
     if ($entries.Count -ne $list.Count) {throw 'ZIP file count mismatch'}

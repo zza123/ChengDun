@@ -15,6 +15,7 @@
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Body" Property="Opacity" Value=".8"/></Trigger>
      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value=".43"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Body" Property="BorderBrush" Value="#E7941C"/><Setter TargetName="Body" Property="BorderThickness" Value="2"/></Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Body" Property="Opacity" Value=".6"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
@@ -29,6 +30,7 @@
     </Border>
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#253E57"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#9BEEDB"/><Setter TargetName="B" Property="BorderThickness" Value="1"/></Trigger>
      <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="#1C4D51"/><Setter Property="Foreground" Value="#85F1D1"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
@@ -78,7 +80,7 @@
    </StackPanel>
    <StackPanel DockPanel.Dock="Bottom" Margin="24,0,0,18">
     <TextBlock Name="Account" Foreground="#B3C7D9" FontSize="13"/>
-    <TextBlock Text="个人版   /   0.5.2  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
+    <TextBlock Text="个人版   /   0.6.0  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
    </StackPanel>
    <ListBox Name="Nav" Background="Transparent" BorderThickness="0" Margin="12,0" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Margin="0,3,14,0"/><TextBlock Text="安全概览"/></StackPanel></ListBoxItem>
@@ -223,6 +225,7 @@
        </StackPanel>
       </Border>
       <WrapPanel><Button Name="Apply" Content="启用 Quad9"/><Button Name="Undo" Style="{StaticResource Secondary}" Margin="10,0" Content="还原原始 DNS"/><Button Name="Verify" Style="{StaticResource Secondary}" Content="验证系统解析"/></WrapPanel>
+      <Button Name="FilterProbe" Content="测试拦截示例域名" HorizontalAlignment="Left" Style="{StaticResource Secondary}" Margin="0,10,0,0" Padding="12,7"/>
       <TextBlock Name="DnsResult" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
      </StackPanel></Border>
      <Border Style="{StaticResource Tile}" Margin="0,14,0,0"><StackPanel>
@@ -299,6 +302,22 @@
        <WrapPanel><Button Name="Again" Content="重新核验"/><Button Name="ForgetReview" Content="清除结果" Margin="10,0,0,0" Style="{StaticResource Secondary}"/></WrapPanel>
       </StackPanel>
      </Border>
+     <StackPanel Name="TrustHost"/>
+     <Border Style="{StaticResource Tile}" Margin="0,14,0,0"><StackPanel>
+      <TextBlock Text="更新包完整性" Style="{StaticResource H2}"/>
+      <TextBlock Text="粘贴从发布者可信渠道单独取得的 SHA256，再选择本地安装包或 ZIP。只比对文件内容，不运行安装程序。" Style="{StaticResource Hint}" Margin="0,7,0,8"/>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Name="ComparePackage" IsEnabled="False" Content="选择文件并核对" Padding="12,7" Margin="10,0,0,0"/>
+       <TextBox Name="ExpectedHash" AutomationProperties.Name="发布者提供的 SHA256" FontFamily="Consolas" Padding="8,6" ToolTip="输入 64 位十六进制 SHA256"/>
+      </DockPanel>
+      <TextBlock Name="DigestResult" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+     </StackPanel></Border>
+     <Border Style="{StaticResource Tile}" Margin="0,14,0,0"><StackPanel>
+      <TextBlock Text="Windows 更新来源" Style="{StaticResource H2}"/>
+      <TextBlock Text="按需读取本机最近 5 条更新记录。历史结果不能确认补丁是否齐全，不发起在线检查。" Style="{StaticResource Hint}" Margin="0,7,0,8"/>
+      <Button Name="UpdateHistory" Content="查看本机更新记录" Style="{StaticResource Secondary}" HorizontalAlignment="Left" Padding="12,7"/>
+      <TextBlock Name="RecentUpdates" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+     </StackPanel></Border>
      <Border Style="{StaticResource Tile}" Margin="0,14,0,0">
       <StackPanel>
        <TextBlock Text="核验范围" Style="{StaticResource H2}"/>
@@ -498,16 +517,38 @@
       <TextBlock Name="CoverageTitle" Text="监测连续性" Style="{StaticResource H2}"/>
       <TextBlock Name="CoverageDetail" Style="{StaticResource Hint}" Margin="0,7,0,0" Text="等待首次采样…"/>
      </StackPanel></Border>
+     <Border Style="{StaticResource Tile}" Margin="0,0,0,14"><StackPanel>
+      <TextBlock Text="托盘通知" Style="{StaticResource H2}"/>
+      <ComboBox Name="ToastMode" Margin="0,10,0,8" HorizontalAlignment="Left" Padding="10,6" Width="205" SelectedIndex="0">
+       <ComboBoxItem Content="合并显示所有类别"/><ComboBoxItem Content="仅优先核实"/><ComboBoxItem Content="本次关闭弹窗"/>
+      </ComboBox>
+      <TextBlock Name="ToastHint" Style="{StaticResource Hint}" Text="一般通知在 30 秒内合并。优先核实可提前提示。锁屏期间暂停弹窗，解锁后汇总。仅对本次会话生效，不影响应用内记录。"/>
+     </StackPanel></Border>
+     <Border Style="{StaticResource Tile}" Margin="0,0,0,14"><StackPanel>
+      <TextBlock Text="备份与恢复演练" Style="{StaticResource H2}"/>
+      <TextBlock Style="{StaticResource Hint}" Text="手动登记，仅保存两个日期。不会读取备份文件或验证能否恢复。日期独立于历史记录，卸载前可在此清除。" Margin="0,7,0,8"/>
+      <WrapPanel>
+       <StackPanel Margin="0,0,14,6"><TextBlock Text="最近成功备份"/><DatePicker Name="BackupDate" AutomationProperties.Name="最近成功备份日期" Width="180" Margin="0,5,0,0"/></StackPanel>
+       <StackPanel><TextBlock Text="最近成功恢复演练"/><DatePicker Name="DrillDate" AutomationProperties.Name="最近成功恢复演练日期" Width="180" Margin="0,5,0,0"/></StackPanel>
+      </WrapPanel>
+      <TextBlock Name="RecoveryState" Style="{StaticResource Hint}" Margin="0,4,0,9" Text="尚未登记日期。"/>
+      <WrapPanel>
+       <Button Name="SaveDates" Content="保存登记" Padding="14,8"/>
+       <Button Name="ReloadDates" Content="重新读取" Padding="14,8" Style="{StaticResource Secondary}" Margin="9,0"/>
+       <Button Name="ClearDates" Content="清除登记" Padding="14,8" IsEnabled="False" Style="{StaticResource Secondary}"/>
+      </WrapPanel>
+     </StackPanel></Border>
      <Border Style="{StaticResource Tile}"><StackPanel>
       <TextBlock Text="增强外发监测" Style="{StaticResource H2}"/>
-      <TextBlock Style="{StaticResource Hint}" Margin="0,9,0,14" Text="基础模式约每 2 秒读取 TCP 快照，可能漏掉短连接。增强模式使用 Windows ETW 追踪 TCP / UDP 发送量与文件读取请求，可能增加负载。需以管理员身份启动后手动开启，退出即停止。"/>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,9,0,14" Text="基础模式约每 2 秒读取 TCP 快照，可能漏掉短连接。增强模式使用 Windows ETW 追踪 TCP / UDP 发送量与文件读取请求，可能增加负载。手动开启时单独申请管理员授权，主窗口权限不变。仅支持同一账户授权。关闭主窗口即停止，需先停止才能改目录。"/>
+      <TextBlock Name="CaptureState" Foreground="#107164" TextWrapping="Wrap" Margin="0,0,0,9"/>
       <WrapPanel><Button Name="Start" Content="开启增强监测"/><Button Name="Choose" Style="{StaticResource Secondary}" Content="选择敏感目录" Margin="10,0"/><Button Name="Forget" Style="{StaticResource Secondary}" Content="清除目录"/></WrapPanel>
       <TextBlock Name="Folder" TextWrapping="Wrap" Margin="0,13,0,5"/>
       <TextBlock Style="{StaticResource Hint}" Text="默认关注密钥库、SSH、部分浏览器数据等路径。自选目录只在本次会话生效，按读取事件匹配，不遍历文件。"/>
      </StackPanel></Border>
      <Border Style="{StaticResource Tile}" Margin="0,14,0,0"><StackPanel>
       <TextBlock Text="提醒条件与数据范围" Style="{StaticResource H2}"/>
-      <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="基础模式   ·   临时或下载目录程序出现新公网连接，或同一进程同时连接至少 30 个公网地址。&#x0a;增强模式   ·   敏感路径读取后 60 秒内向同一公网对端发送至少 64 KiB，或首次发现地址后 60 秒内发送至少 5 MiB。&#x0a;域名线索   ·   若本机已有 Sysmon DNS 事件，展示同进程近 120 秒内解析到此 IP 的最近域名，不能据此确定实际网站。&#x0a;数据边界   ·   不读取文件内容或解密流量。两种模式共用地址历史，连续 24 小时未见即移除。退出会清除内存记录，DNS 设置会保留。"/>
+      <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="快捷键   ·   Ctrl+L 转到导航，Ctrl+F 定位当前页搜索框。&#x0a;基础模式   ·   临时或下载目录程序出现新公网连接，或同一进程同时连接至少 30 个公网地址。&#x0a;增强模式   ·   敏感路径读取后 60 秒内向同一公网对端发送至少 64 KiB，或首次发现地址后 60 秒内发送至少 5 MiB。&#x0a;域名线索   ·   若本机已有 Sysmon DNS 事件，展示同进程近 120 秒内解析到此 IP 的最近域名，不能据此确定实际网站。&#x0a;数据边界   ·   不读取文件内容或解密流量。两种模式共用地址历史，连续 24 小时未见即移除。退出会清除内存记录，DNS 设置会保留。"/>
      </StackPanel></Border>
     </StackPanel>
    </ScrollViewer>

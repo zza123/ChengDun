@@ -19,6 +19,9 @@ namespace ChengDun {
         const string Format="ChengDun.History.1";
         readonly string directory,file,temp;
         FileStream lease;
+#if TEST
+        internal Action BeforeCommit;
+#endif
         bool invalid;
         internal bool Locked {get {return lease!=null;}}
         internal HistoryVault(string root) {
@@ -30,7 +33,12 @@ namespace ChengDun {
             if(Locked)return;
             Directory.CreateDirectory(directory);
             if((File.GetAttributes(directory)&FileAttributes.ReparsePoint)!=0) throw new IOException();
-            lease=new FileStream(file+".lock",FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose);
+            // A power loss can leave an empty lease file. Exclusivity comes from the
+            // open handle, never from the mere existence of the marker.
+            string marker=file+".lock";
+            if(Exists(marker) && ((File.GetAttributes(marker)&FileAttributes.ReparsePoint)!=0 ||
+                new FileInfo(marker).Length!=0))throw new IOException("Unexpected lock marker");
+            lease=new FileStream(marker,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose);
         }
         static bool Exists(string path) {
             try {File.GetAttributes(path);return true;}
@@ -137,6 +145,9 @@ namespace ChengDun {
                 using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
                     created=true;output.Write(encrypted,0,encrypted.Length);output.Flush(true);
                 }
+#if TEST
+                if(BeforeCommit!=null)BeforeCommit();
+#endif
                 if(File.Exists(file)) File.Replace(temp,file,null);
                 else File.Move(temp,file);
                 created=false;

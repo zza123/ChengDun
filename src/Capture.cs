@@ -1,4 +1,4 @@
-using Microsoft.Diagnostics.Tracing.Parsers;
+﻿using Microsoft.Diagnostics.Tracing.Parsers;
 using Microsoft.Diagnostics.Tracing.Session;
 using System;
 using System.Collections.Generic;
@@ -26,6 +26,7 @@ namespace ChengDun {
         EventLogWatcher watcher;
         TraceEventSession session;
         Thread worker;
+        internal string DnsStatus {get{return dnsStatus+(skipped>0?" · 丢弃 "+skipped+" 条":"");}}
         public string Status { get {return status+"  ·  "+dnsStatus+(skipped>0?"  ·  丢弃 "+skipped+" 条":"");} }
         public bool Running {get {return worker!=null && worker.IsAlive;}}
         internal CaptureSample Sample() {

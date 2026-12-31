@@ -10,7 +10,6 @@ namespace ChengDun {
         readonly Timeline timeline=new Timeline();
         List<FirewallRow> rules=new List<FirewallRow>();
         bool started,loadingRules,editingRules,timelineDirty;
-        DateTime lastBaselineToast;
         BaselineRow SelectedPeer {get{return Get<DataGrid>("BaselineGrid").SelectedItem as BaselineRow;}}
         FirewallRow SelectedRule {get{return Get<DataGrid>("FirewallGrid").SelectedItem as FirewallRow;}}
         TimelineEntry SelectedEntry {get{return Get<DataGrid>("TimelineGrid").SelectedItem as TimelineEntry;}}
@@ -149,13 +148,7 @@ namespace ChengDun {
             }
             if(changes.Length>0) {
                 UpdateBaseBadge();
-                if(tray!=null && (DateTime.UtcNow-lastToast).TotalSeconds>=30 && (DateTime.UtcNow-lastBaselineToast).TotalSeconds>=30) {
-                    try {
-                        toastPage=6;
-                        tray.ShowBalloonTip(5000,"澄盾 · 联网基线变化","观察到 "+changes.Length+" 个新对端，请核对当前应用活动。",System.Windows.Forms.ToolTipIcon.Info);
-                        lastBaselineToast=DateTime.UtcNow;
-                    } catch {}
-                }
+                batch.Add(6,changes.Length);
             }
             if(signal && Page==8) FilterTimeline();
             if(Page==6) {

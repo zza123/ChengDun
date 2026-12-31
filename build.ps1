@@ -2,7 +2,7 @@
 $ErrorActionPreference = "Stop"
 Set-Location -LiteralPath $PSScriptRoot
 $fw = "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319"
-$bin = "$PSScriptRoot\dist\0.5.2\ChengDun"
+$bin = "$PSScriptRoot\dist\0.6.0\ChengDun"
 New-Item -ItemType Directory -Force -Path $bin, "$PSScriptRoot\build" | Out-Null
 $env:TEMP = "$PSScriptRoot\build"
 $env:TMP = $env:TEMP
@@ -23,7 +23,7 @@ if (!(Test-Path "packages\$te") -or ($Package -and !(Test-Path 'build\WixSharp.w
     }
 }
 $assets=@()
-$notices = @('ChengDun 0.5.2 | Third-party components', 'Microsoft.Diagnostics.Tracing.TraceEvent, Copyright (c) Microsoft Corporation. MIT license.', 'https://github.com/microsoft/perfview', '')
+$notices = @('ChengDun 0.6.0 | Third-party components', 'Microsoft.Diagnostics.Tracing.TraceEvent, Copyright (c) Microsoft Corporation. MIT license.', 'https://github.com/microsoft/perfview', '')
 foreach($line in Get-Content docs\packages.lock) {
     $name,$hash = $line.Split(' ')
     $p = "$PSScriptRoot\packages\"+[IO.Path]::GetFileNameWithoutExtension($name)

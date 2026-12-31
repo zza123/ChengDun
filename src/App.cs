@@ -15,12 +15,13 @@ using System.Text;
 using Microsoft.Win32;
 
 [assembly:AssemblyTitle("澄盾 · 个人安全中心")]
-[assembly:AssemblyVersion("0.5.2.0")]
-[assembly:AssemblyFileVersion("0.5.2.0")]
+[assembly:AssemblyVersion("0.6.0.0")]
+[assembly:AssemblyFileVersion("0.6.0.0")]
 namespace ChengDun {
     public static class Entry {
         [STAThread] public static int Main(string[] args) {
             try {
+                if(args.Length>0 && args[0]=="--capture")return CaptureBridge.Helper(args);
                 if(args.Length!=0) return args[0]=="--restrict-app" || args[0]=="--undo-restriction"?
                     Firewall.Command(args):DnsCommand(args);
                 var app=new Application();
@@ -65,7 +66,7 @@ namespace ChengDun {
         bool listening;
         System.Windows.Forms.NotifyIcon tray;
         System.Drawing.Icon trayIcon;
-        DateTime lastToast;
+        readonly CaptureBridge bridge=new CaptureBridge();
         DateTime lastDeviceRead;
         readonly Queue<int> history=new Queue<int>();
         readonly string[] headings={"安全概览","实时联网","异常提醒","Quad9 拦截","启动项监测","签名核验","联网基线","防火墙","安全时间线","程序核对","监测设置"};
@@ -90,7 +91,7 @@ namespace ChengDun {
                 Window=(Window)XamlReader.Load(stream);
             views=new[]{"Home","Net","Alerts","Dns","Startup","SignaturePage","BaselinePage","FirewallPage","TimelinePage","ProgramPage","Settings"}.Select(Get<FrameworkElement>).ToArray();
             InitProtection();
-            InitReviewPages();InitHistory();InitProgramPage();
+            InitAccess();InitUpdateReview();InitReviewTrust();InitReviewPages();InitHistory();InitProgramPage();
             var nav=Get<ListBox>("Nav");
             nav.SelectionChanged+=(s,e)=>Navigate();
             foreach(var pair in new[]{Tuple.Create("GoNet",1),Tuple.Create("GoAlerts",2),Tuple.Create("GoDns",3)})
@@ -107,9 +108,10 @@ namespace ChengDun {
             Get<DataGrid>("Events").SelectionChanged+=(s,e)=>Detail();
             Get<ComboBox>("Device").SelectionChanged+=(s,e)=>ShowAdapter();
             Click("TopAction",Top);Click("Apply",()=>Modify(false));Click("Undo",()=>Modify(true));Click("Verify",Verify);
+            Click("FilterProbe",TestFilter);
             Click("Start",StartCapture);Click("Choose",PickFolder);Click("Forget",()=>SetFolder(""));
             Set("Account",TcpSnapshot.Admin?"管理员会话":"普通用户会话");
-            Get<Button>("Start").Content=TcpSnapshot.Admin?"开启增强监测":"如何开启增强模式";
+            CaptureState();
             SetFolder("");Detail();ShowAdapter();
             Window.Closing+=(s,e)=>{
                 if(changing || editingRules){e.Cancel=true;MessageBox.Show("网络配置操作尚未结束，请先完成确认。");return;}
@@ -119,12 +121,21 @@ namespace ChengDun {
         }
         public void Begin(){
             Window.ContentRendered+=Ready;
+            // Keep controls reachable on work areas smaller than the compact layout.
+            Window.MinWidth=Math.Min(Window.MinWidth,SystemParameters.WorkArea.Width-14);
+            Window.MinHeight=Math.Min(Window.MinHeight,SystemParameters.WorkArea.Height-14);
             Window.Width=Math.Min(Window.Width,SystemParameters.WorkArea.Width-14);
             Window.Height=Math.Min(Window.Height,SystemParameters.WorkArea.Height-14);
+            Window.SizeChanged+=(s,e)=>{
+                var root=(FrameworkElement)Window.Content;
+                double scale=CompactScale(e.NewSize.Width,e.NewSize.Height);
+                root.LayoutTransform=scale<1?new ScaleTransform(scale,scale):Transform.Identity;
+            };
         }
+        internal static double CompactScale(double w,double h){return Math.Max(0.1,Math.Min(1,Math.Min(w/930,h/600)));}
         void Ready(object sender,EventArgs args) {
             Window.ContentRendered-=Ready;
-            started=true;
+            started=true;ObserveSession();InitRecoveryLog();
             LoadHistory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
             saveTimer.Start();
             Record("监测","开始本次会话","当前以只读方式采样。启动配置的比较基准仅在本次会话生效。");
@@ -232,7 +243,7 @@ namespace ChengDun {
                     foreach(var p in peers) TcpSnapshot.Identify(p,ids);
                     var wake=new DateTime(Interlocked.Exchange(ref resumeTicks,0),DateTimeKind.Utc);
                     resumed=wake.Ticks>0;
-                    var sample=capture.Sample();
+                    var sample=bridge.Sample(capture.Sample());
                     DateTime now=DateTime.UtcNow;
                     coverage.Process(detector,now,peers,ids,sample,wake,error);
                     capture.Enrich(peers,now);
@@ -246,15 +257,17 @@ namespace ChengDun {
                 if(Page==3 && !checking && !changing && !Get<ComboBox>("Device").IsDropDownOpen &&
                     (DateTime.UtcNow-lastDeviceRead).TotalSeconds>=10) Devices(true);
                 else if(Page!=3 && !checking && !changing && (DateTime.UtcNow-lastDeviceRead).TotalSeconds>=60) Devices(true);
-                Set("Status",DateTime.Now.ToString("HH:mm:ss")+"   ·   "+capture.Status+
+                Set("Status",DateTime.Now.ToString("HH:mm:ss")+"   ·   "+bridge.Status+"  ·  "+capture.DnsStatus+
                     (coverage.HasGaps?"   ·   曾有监测缺口，详见监测设置":"")+(error==""?"":"   ·   "+error));
-                if(TcpSnapshot.Admin) Get<Button>("Start").Content=capture.Running?"停止增强监测":"开启增强监测";
             } catch(Exception e){
                 coverage.Report(DateTime.UtcNow,"本轮监测失败，稍后重试");
                 ShowCoverage(coverage.Details,true);
                 Set("Status","本轮监测失败，稍后重试  ·  "+e.GetType().Name);
             }
-            finally{busy=false;}
+            finally{
+                busy=false;
+                if(!disposed){CaptureState();RefreshReviewTrust();FlushNotifications();}
+            }
         }
         public void Display(List<Peer> current,Notice[] notes) {
             int count=current.Count(x=>x.Transport=="TCP" && x.Scope=="公网" && x.Established);
@@ -272,8 +285,10 @@ namespace ChengDun {
             int revision=baseline.ReviewRevision;
             bool changed=alerts.FirstOrDefault()!=notes.FirstOrDefault();
             if(changed){
-                foreach(var notice in notes.TakeWhile(x=>x!=alerts.FirstOrDefault()).Reverse())
+                foreach(var notice in notes.TakeWhile(x=>x!=alerts.FirstOrDefault()).Reverse()) {
                     timeline.AddNotice(notice);
+                    batch.Add(2,1,notice.Level=="优先核实");
+                }
                 QueueTimelineRefresh();
                 var grid=Get<DataGrid>("Events");
                 var prior=grid.SelectedItem as Notice;
@@ -283,14 +298,6 @@ namespace ChengDun {
                 Set("AlertSummary","本次会话  ·  "+alerts.Length+" 条提醒");
                 Get<TextBlock>("Warnings").Foreground=Brushes.DarkOrange;
                 if(notes.Length>0) Window.Title="澄盾  ·  "+notes.Length+" 条异常提醒";
-                if(tray!=null && notes.Length>0 && (DateTime.UtcNow-lastToast).TotalSeconds>=30) {
-                    try {
-                        toastPage=2;
-                        tray.ShowBalloonTip(5000,"澄盾 · 发现需核实的行为","请打开异常提醒查看证据。此提醒不代表已发生泄露。",
-                            System.Windows.Forms.ToolTipIcon.Warning);
-                        lastToast=DateTime.UtcNow;
-                    } catch { }
-                }
                 ActionState();Detail();
             }
             TrackPeers(current);
@@ -333,11 +340,14 @@ namespace ChengDun {
             } catch(Exception ex) {MessageBox.Show(ex.Message,"导出失败");}
         }
         void StartCapture() {
-            if(!TcpSnapshot.Admin) {MessageBox.Show("请关闭本窗口，在已安装的澄盾程序上右键选择“以管理员身份运行”，再到监测设置开启。关闭窗口会清空当前记录。","增强外发监测");return;}
-            if(capture.Running) capture.Stop();else capture.Start();
-            Record("监测","切换增强监测",capture.Status);
-            Get<Button>("Start").Content=capture.Running?"停止增强监测":"开启增强监测";
-            Set("Status",capture.Status);
+            if(bridge.Running)bridge.Stop();
+            else {
+                if(!Confirm("开启增强监测","将请求管理员授权，单独启动本机采集进程。它会统计系统范围的发送量和文件读取类别，可能增加负载。只在你信任此安装目录时继续。\n\n自选目录在停止后才能修改。关闭主窗口即停止采集。"))return;
+                try {bridge.Start(capture.Folder);}
+                catch(InvalidDataException){Set("CaptureState","目录路径过长。请清除或重新选择。");return;}
+            }
+            Record("监测","切换增强监测",bridge.Status);
+            CaptureState();Set("Status",bridge.Status);
         }
         void PickFolder(){
             using(var dialog=new System.Windows.Forms.FolderBrowserDialog{Description="仅关注匹配路径的读取事件，不扫描文件内容。",ShowNewFolderButton=false})
@@ -392,7 +402,7 @@ namespace ChengDun {
             var n=Selected;bool ok=!checking && !changing && !editingRules;
             bool ready=ok && n!=null && n.Problem==null && n.Plan!=null && n.Plan.Conflict==null;
             Enable("Apply",ready && !n.Backup && !n.Plan.AlreadySet);
-            Enable("Undo",ready && n.Backup);Enable("Verify",ok);
+            Enable("Undo",ready && n.Backup);Enable("Verify",ok);Enable("FilterProbe",ok);
             Get<ComboBox>("Device").IsEnabled=ok;ActionState();
         }
         async void Modify(bool restore){
@@ -415,8 +425,9 @@ namespace ChengDun {
             finally{checking=false;DnsButtons();Record("DNS","验证系统解析",Get<TextBlock>("DnsResult").Text);}
         }
         public void Dispose(){
+            if(sessionEvents) SystemEvents.SessionSwitch-=OnSwitch;
             if(listening) SystemEvents.PowerModeChanged-=PowerChanged;
-            disposed=true;saveTimer.Stop();if(vault!=null)vault.Dispose();timer.Stop();startupTimer.Stop();capture.Dispose();
+            disposed=true;saveTimer.Stop();if(vault!=null)vault.Dispose();timer.Stop();startupTimer.Stop();bridge.Dispose();capture.Dispose();
             if(tray!=null){tray.Visible=false;tray.Dispose();}
             if(trayIcon!=null) trayIcon.Dispose();
         }

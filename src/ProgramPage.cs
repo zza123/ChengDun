@@ -1,18 +1,22 @@
 ﻿using System;
 using System.Linq;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace ChengDun {
     public sealed partial class Shell {
-        bool haveRules;
+        bool haveRules,programSelectionLost;
+        readonly List<ProgramReview> programRows=new List<ProgramReview>();
         ProgramReview SelectedProgram {get{return Get<DataGrid>("ProgramGrid").SelectedItem as ProgramReview;}}
         static bool SameProgram(string a,string b) {return string.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
         void InitProgramPage() {
             Click("GoPrograms",()=>Get<ListBox>("Nav").SelectedIndex=9);
-            Get<TextBox>("ProgramSearch").TextChanged+=(s,e)=>RefreshPrograms();
+            Get<TextBox>("ProgramSearch").TextChanged+=(s,e)=>RefreshPrograms(true);
             Get<CheckBox>("FocusPrograms").Checked+=(s,e)=>RefreshPrograms();
             Get<CheckBox>("FocusPrograms").Unchecked+=(s,e)=>RefreshPrograms();
+            Get<DataGrid>("ProgramGrid").ItemsSource=programRows;
             Get<DataGrid>("ProgramGrid").SelectionChanged+=(s,e)=>ProgramSelection();
             Click("ProgramBaseline",()=>{
                 var item=SelectedProgram;
@@ -40,29 +44,46 @@ namespace ChengDun {
             return alerts.Where(n=>SameProgram(n.ProgramPath,path) && (!urgent || (n.Level??"").Trim()=="优先核实"))
                 .OrderByDescending(n=>n.When).FirstOrDefault();
         }
-        void RefreshPrograms() {
+        void RefreshPrograms(bool searchChanged=false) {
             var grid=Get<DataGrid>("ProgramGrid");var prior=SelectedProgram;
+            // Leave the viewport alone when the user scrolls away from the selection.
+            var row=prior==null?null:grid.ItemContainerGenerator.ContainerFromItem(prior) as DataGridRow;
+            double y=row==null?0:row.TranslatePoint(new Point(),grid).Y;
+            bool follow=prior==null || searchChanged || (row!=null && y<grid.ActualHeight && y+row.ActualHeight>grid.ColumnHeaderHeight);
             var all=ProgramReview.Build(baseline.Rows,alerts,startup.Current.Select(x=>x.ProgramPath),
                 rules.Where(x=>x.Owned).Select(x=>x.Application),baseline.IncompletePaths);
             string q=Get<TextBox>("ProgramSearch").Text.Trim();
             bool focus=Get<CheckBox>("FocusPrograms").IsChecked==true;
-            var rows=all.Where(x=>(!focus || x.Priority!="观察中" && !x.HistoryOnly) &&
-                (x.Program+" "+x.Path).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
-            grid.ItemsSource=rows;
-            grid.SelectedItem=rows.FirstOrDefault(x=>prior!=null && SameProgram(x.Path,prior.Path))??rows.FirstOrDefault();
-            Set("ProgramSummary","显示 "+rows.Length+" / "+all.Length+" 个程序　·　优先核实 "+all.Count(x=>x.Priority=="优先核实")+
+            // Keep the same collection view so WPF preserves user sorting and column arrows.
+            bool reselect=programSelectionLost;
+            programRows.Clear();
+            programRows.AddRange(all.Where(x=>(!focus || x.Priority!="观察中") &&
+                (x.Program+" "+x.Path).IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0));
+            CollectionViewSource.GetDefaultView(programRows).Refresh();
+            var match=prior==null?null:programRows.FirstOrDefault(x=>SameProgram(x.Path,prior.Path));
+            if(searchChanged && q.Length>0)
+                match=programRows.FirstOrDefault(x=>SameProgram(x.Path,q))??match;
+            if(match==null && prior==null && !reselect && grid.Items.Count>0)
+                match=(ProgramReview)grid.Items[0];
+            programSelectionLost=match==null && (prior!=null || reselect);
+            grid.SelectedItem=match;
+            if(match==null)grid.CurrentCell=new DataGridCellInfo();
+            else if(follow)grid.ScrollIntoView(match);
+            Set("ProgramSummary","显示 "+programRows.Count+" / "+all.Length+" 个程序　·　优先核实 "+all.Count(x=>x.Priority=="优先核实")+
                 "　·　建议核对 "+all.Count(x=>x.Priority=="建议核对")+"　·　"+DateTime.Now.ToString("HH:mm:ss")+" 更新");
             ProgramSelection();
         }
         void ProgramSelection() {
             var item=SelectedProgram;
-            Get<TextBox>("ProgramPath").Text=item==null?"暂无匹配的程序":item.Path;
+            if(item!=null)programSelectionLost=false;
+            Get<TextBox>("ProgramPath").Text=item!=null?item.Path:programRows.Count==0?"暂无匹配的程序":"请选择程序";
             Enable("ProgramBaseline",item!=null && item.Endpoints>0);
             Enable("ProgramInspect",item!=null && !inspecting && Signature.ProgramFile(item.Path));
             Enable("ProgramAlerts",item!=null && item.Alerts>0);
             Get<Button>("ProgramUrgent").Visibility=item!=null && item.Urgent>0?Visibility.Visible:Visibility.Collapsed;
             if(item==null) {
-                Set("ProgramDetail","只归并能确认路径的联网记录和本次提醒。未识别路径的提醒仍可在异常提醒页查看。");return;
+                Set("ProgramDetail",programSelectionLost?"原选中程序已移出当前结果。请核对路径后重新选择程序。":
+                    "只归并能确认路径的联网记录和本次提醒。未识别路径的提醒仍可在异常提醒页查看。");return;
             }
             var first=LatestFor(item.Path);
             var links=baseline.Rows.Where(x=>SameProgram(x.Path,item.Path)).ToArray();

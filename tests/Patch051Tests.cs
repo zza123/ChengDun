@@ -104,6 +104,9 @@ namespace ChengDun {
                 s.Get<CheckBox>("FocusPrograms").IsChecked=true;
                 ok(s.SelectedProgram==null,"history only excluded from focus");
                 s.Display(new List<Peer>{SamplePeer(Office,"9.9.9.9")},new Notice[0]);
+                var focus=s.Get<DataGrid>("ProgramGrid");
+                ok(focus.Items.Count==1 && s.SelectedProgram==null,"returning capacity result remains unselected until chosen");
+                focus.SelectedIndex=0;
                 ok(s.SelectedProgram.Incomplete && s.SelectedProgram.NewLabel=="未比较" &&
                     s.SelectedProgram.Priority=="建议核对" && !s.SelectedProgram.Reason.Contains("暂无") &&
                     s.Get<TextBlock>("ProgramDetail").Text.Contains("比较不完整"),"capacity gap visible in focus without false zero");

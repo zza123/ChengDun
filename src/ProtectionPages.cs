@@ -97,15 +97,38 @@ namespace ChengDun {
                 (historyDays>0?"本地保留 "+historyDays+" 天":"仅本次会话")+(timeline.FutureDates?"　·　有未来时间记录，请核对系统时钟":"　·　核对标记不影响系统规则。"));
             TimelineSelection();ActionState();
         }
+        string EmptyTimelineHint() {
+            if(Get<CheckBox>("PriorOnly").IsChecked==true && !timeline.Arrivals.Any(x=>x.Prior)) {
+                if(historyBlocked)return "历史尚未读取。请在监测设置中重试，或取消“仅历史”查看本次记录。";
+                return (historyDays==0?"未开启时间线保存。":"没有可查看的历史。")+"取消“仅历史”可查看本次记录。";
+            }
+            return timeline.Count==0?"暂无时间线记录。":"暂无符合条件的记录，请调整筛选条件。";
+        }
         void TimelineSelection() {
             var row=SelectedEntry;
-            Set("TimelineDetail",row==null?"暂无符合条件的记录。":row.At.ToString("yyyy-MM-dd HH:mm:ss")+"　"+row.Title+"\n"+row.Detail);
+            Set("TimelineDetail",row==null?EmptyTimelineHint():row.At.ToString("yyyy-MM-dd HH:mm:ss")+"　"+row.Title+"\n"+row.Detail);
             Get<Button>("ReviewEvent").Content=row!=null && row.Reviewed?"取消核对":"标为已核对";
             Enable("ReviewEvent",row!=null);
             Get<Button>("OpenNotice").Visibility=row!=null && row.Original!=null?Visibility.Visible:Visibility.Collapsed;
         }
+        string ClearTimelinePrompt(int shown) {
+            int hidden=timeline.Count-shown;
+            return "将清空全部 "+timeline.Count+" 条时间线记录及核对标记，包括本次和已载入的历史记录。"+
+                (hidden>0?"\n当前显示 "+shown+" 条，另有 "+hidden+" 条被筛选隐藏，也会清除。":"")+
+                "\n\n保留原始提醒、基线和防火墙规则，首次联网将重新统计。此操作无法撤销。";
+        }
         void ClearTimeline() {
-            if(!Confirm("清空时间线","清除当前及已载入的历史记录和核对标记，重新记录首次联网。原始提醒、基线及防火墙规则保留。")) return;
+            FilterTimeline();
+            int shown=Get<DataGrid>("TimelineGrid").Items.Count;
+            if(shown==0)return;
+            int revision=timeline.Revision;
+            if(!Confirm("清空时间线",ClearTimelinePrompt(shown)))return;
+            // Sampling can continue while the modal confirmation is open.
+            if(timeline.Revision!=revision) {
+                FilterTimeline();
+                Set("TimelineSummary","确认期间记录发生变化，未清空。请核对后重试。");
+                return;
+            }
             timeline.Clear();FilterTimeline();SaveHistory(true);
         }
         void TrackPeers(List<Peer> peers) {

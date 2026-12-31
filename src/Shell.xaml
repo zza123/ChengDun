@@ -78,7 +78,7 @@
    </StackPanel>
    <StackPanel DockPanel.Dock="Bottom" Margin="24,0,0,18">
     <TextBlock Name="Account" Foreground="#B3C7D9" FontSize="13"/>
-    <TextBlock Text="个人版   /   0.5.1  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
+    <TextBlock Text="个人版   /   0.5.2  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
    </StackPanel>
    <ListBox Name="Nav" Background="Transparent" BorderThickness="0" Margin="12,0" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Margin="0,3,14,0"/><TextBlock Text="安全概览"/></StackPanel></ListBoxItem>
@@ -157,8 +157,8 @@
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,15">
       <CheckBox Name="PublicOnly" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,4,0" Content="只看公网" IsChecked="True"/>
       <Grid>
-       <TextBox Name="Search" Padding="10,7" BorderBrush="#BECDDB" VerticalContentAlignment="Center" ToolTip="筛选程序、PID、域名或地址"/>
-       <TextBlock IsHitTestVisible="False" Text="搜索程序、PID、IP 或域名" Margin="12,0" Foreground="#70839A" VerticalAlignment="Center">
+       <TextBox Name="Search" Padding="10,7" BorderBrush="#BECDDB" VerticalContentAlignment="Center" ToolTip="筛选程序名、完整路径、PID、域名或地址"/>
+       <TextBlock IsHitTestVisible="False" Text="搜索程序、路径、PID、IP 或域名" Margin="12,0" Foreground="#70839A" VerticalAlignment="Center">
         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
          <DataTrigger Binding="{Binding Text,ElementName=Search}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
         </Style.Triggers></Style></TextBlock.Style>
@@ -428,7 +428,7 @@
        <TextBox Name="ProgramSearch" Padding="9,6"/>
       </DockPanel>
       <TextBlock DockPanel.Dock="Top" Name="ProgramSummary" Style="{StaticResource Hint}" Margin="0,8"/>
-      <DataGrid Name="ProgramGrid">
+      <DataGrid Name="ProgramGrid" IsSynchronizedWithCurrentItem="False">
        <DataGrid.Columns>
         <DataGridTextColumn Header="核对顺序" Binding="{Binding StatusLabel}" Width="102">
          <DataGridTextColumn.ElementStyle>

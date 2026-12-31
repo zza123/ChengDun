@@ -21,7 +21,7 @@ namespace ChengDun {
             Get<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
         void Example(string id,int w=914,int h=561) {
-            Set("Status","0.5.1 回放　·　虚构数据　·　"+w+" × "+h+" 逻辑像素");
+            Set("Status","0.5.2 回放　·　虚构数据　·　"+w+" × "+h+" 逻辑像素");
             Set("Account","模拟会话");
             Picture((FrameworkElement)Window.Content,id,w,h);
         }

@@ -360,7 +360,7 @@ namespace ChengDun {
                 Rules();DNS();HealthTests.Run(Ok);PlatformHealthTests.Run(Ok);ReviewTests.Run(Ok);
                 NetworkBaselineTests.Run(Ok);ProtectionTests.Run(Ok);ReviewFixTests.Run(Ok);
                 Shell.CheckRevision(Ok);ProgramReviewTests.Run(Ok);
-                Shell.CheckHistory(Ok);Shell.CheckProgramPage(Ok);Shell.CheckPatch051(Ok);Live();Render();
+                Shell.CheckHistory(Ok);Shell.CheckProgramPage(Ok);Shell.CheckPatch051(Ok);Shell.CheckPatch052(Ok);Live();Render();
                 Console.WriteLine("TOTAL PASS "+pass);return 0;
             }
             catch(Exception ex){Console.WriteLine(ex.ToString());return 1;}

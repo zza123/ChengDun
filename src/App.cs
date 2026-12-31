@@ -15,8 +15,8 @@ using System.Text;
 using Microsoft.Win32;
 
 [assembly:AssemblyTitle("澄盾 · 个人安全中心")]
-[assembly:AssemblyVersion("0.5.1.0")]
-[assembly:AssemblyFileVersion("0.5.1.0")]
+[assembly:AssemblyVersion("0.5.2.0")]
+[assembly:AssemblyFileVersion("0.5.2.0")]
 namespace ChengDun {
     public static class Entry {
         [STAThread] public static int Main(string[] args) {
@@ -69,11 +69,12 @@ namespace ChengDun {
         DateTime lastDeviceRead;
         readonly Queue<int> history=new Queue<int>();
         readonly string[] headings={"安全概览","实时联网","异常提醒","Quad9 拦截","启动项监测","签名核验","联网基线","防火墙","安全时间线","程序核对","监测设置"};
-        readonly string[] subtitles={"查看系统防护状态与当前会话的联网活动。","按程序、PID、IP 或域名筛选。基础模式无法判断谁发起连接。","保留本次会话最近 200 条提醒。异常行为需要结合使用场景核实。","按网卡设置安全 DNS，检查实际解析路径。","每分钟只读复查，首次成功读取作为本次会话的基准。","按需核验本机文件，不启动程序，不上传文件或摘要。","按完整程序路径对比公网地址、端口和协议。","查看 Windows 规则，手动限制单个程序的出站连接。","核对最近 500 条事件。在监测设置中选择是否保留历史。","按路径归并本次提醒和联网基线，优先级仅用于安排核对顺序。","本地分析，不上传活动记录。关闭主窗口即停止监测。"};
+        readonly string[] subtitles={"查看系统防护状态与当前会话的联网活动。","按程序、路径、PID、IP 或域名筛选。基础模式无法判断谁发起连接。","保留本次会话最近 200 条提醒。异常行为需要结合使用场景核实。","按网卡设置安全 DNS，检查实际解析路径。","每分钟只读复查，首次成功读取作为本次会话的基准。","按需核验本机文件，不启动程序，不上传文件或摘要。","按完整程序路径对比公网地址、端口和协议。","查看 Windows 规则，手动限制单个程序的出站连接。","核对最近 500 条事件。在监测设置中选择是否保留历史。","按路径归并本次提醒和联网基线，优先级仅用于安排核对顺序。","本地分析，不上传活动记录。关闭主窗口即停止监测。"};
         readonly string[] actions={"重新体检","冻结画面","导出提醒","刷新网卡","立即复查","选择程序","重置基线","刷新规则","清空时间线","刷新列表","打开安全中心"};
         FrameworkElement[] views;
-        bool busy,scanning,paused,disposed,changing,checking;
+        bool busy,scanning,disposed,changing,checking;
         List<Peer> latest=new List<Peer>();
+        List<Peer> frozenPeers;
         Notice[] alerts=new Notice[0];
         string readError="";
         string gapSummary="";
@@ -172,15 +173,18 @@ namespace ChengDun {
         }
         void ActionState() {
             int n=Page; if(n<0) return;
-            Get<Button>("TopAction").Content=n==1 && paused?"继续刷新":actions[n];
+            Get<Button>("TopAction").Content=n==1 && frozenPeers!=null?"继续刷新":
+                n==8 && timeline.Count>0?"清空全部 "+timeline.Count+" 条":actions[n];
             Enable("TopAction",!(n==0 && scanning || n==3 && (changing || checking) || n==2 && alerts.Length==0 ||
                 n==4 && loadingStartup || n==5 && inspecting || n==7 && (loadingRules || editingRules) ||
-                n==8 && timeline.Count==0));
+                n==8 && (timeline.Count==0 || Get<DataGrid>("TimelineGrid").Items.Count==0)));
         }
         void Top() {
             switch(Page){
                 case 0:if(!changing && !checking) Devices();Scan();break;
-                case 1:paused=!paused;ActionState();Filter();break;
+                case 1:
+                    frozenPeers=frozenPeers==null?new List<Peer>(latest):null;
+                    ActionState();Filter();break;
                 case 2:Export();break;
                 case 3:Devices();break;
                 case 4:ScanStartup();break;
@@ -263,7 +267,8 @@ namespace ChengDun {
                 foreach(int item in history) points.Add(new Point(i++*7,47-44.0*item/max));
                 graph.Points=points;
             }
-            if(!paused){latest=current;if(Page==1) Filter();}
+            latest=current;
+            if(frozenPeers==null && Page==1)Filter();
             int revision=baseline.ReviewRevision;
             bool changed=alerts.FirstOrDefault()!=notes.FirstOrDefault();
             if(changed){
@@ -294,7 +299,7 @@ namespace ChengDun {
         void Filter() {
             var grid=Get<DataGrid>("Peers");var selected=grid.SelectedItem as Peer;
             string q=Get<TextBox>("Search").Text.Trim();bool only=Get<CheckBox>("PublicOnly").IsChecked==true;
-            var visible=latest.Where(p=>(!only || p.Scope=="公网") && (p.Program+" "+p.Pid+" "+p.Target+" "+p.Site)
+            var visible=(frozenPeers??latest).Where(p=>(!only || p.Scope=="公网") && (p.Program+" "+p.Pid+" "+p.Target+" "+p.Site+" "+p.Location)
                    .IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0).OrderBy(p=>p.Program).ThenBy(p=>p.Pid).ThenBy(p=>p.Address).ToList();
             updatingPeers=true;
             try {
@@ -302,7 +307,7 @@ namespace ChengDun {
                 grid.SelectedItem=selected==null?null:visible.FirstOrDefault(p=>p.Key==selected.Key);
             } finally {updatingPeers=false;}
             PeerSelection();
-            Set("NetSummary",(paused?"画面已冻结，监测仍在继续。  ":"")+visible.Count+" 条记录   ·   当前 TCP 连接和本轮观测到的公网发送   ·   已排除回环");
+            Set("NetSummary",(frozenPeers!=null?"画面已冻结，监测仍在继续。  ":"")+visible.Count+" 条记录   ·   当前 TCP 连接和本轮观测到的公网发送   ·   已排除回环");
         }
         void Detail(){
             var n=Get<DataGrid>("Events").SelectedItem as Notice;

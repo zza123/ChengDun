@@ -19,7 +19,7 @@ namespace ChengDun {
         internal const int MaxTimeoutSeconds = 300;
         internal const int MaxUrlChars = 2048;
 
-        sealed class ModelException : InvalidOperationException {
+        internal sealed class ModelException : InvalidOperationException {
             public ModelException(string message) : base(message) { }
         }
 
@@ -36,8 +36,8 @@ namespace ChengDun {
                 return ParseChatResponse(Send(baseUrl,"/chat/completions","POST",key,body,timeoutSeconds,token));
             } catch(OperationCanceledException) {
                 throw new OperationCanceledException("请求已取消。");
-            } catch(ModelException ex) {
-                throw new InvalidOperationException(ex.Message);
+            } catch(ModelException) {
+                throw;
             } catch(Exception) {
                 if(token.IsCancellationRequested) throw new OperationCanceledException("请求已取消。");
                 throw new InvalidOperationException("私有模型请求失败。");
@@ -54,8 +54,8 @@ namespace ChengDun {
                 return ParseModelsResponse(json);
             } catch(OperationCanceledException) {
                 throw new OperationCanceledException("请求已取消。");
-            } catch(ModelException ex) {
-                throw new InvalidOperationException(ex.Message);
+            } catch(ModelException) {
+                throw;
             } catch(Exception) {
                 if(token.IsCancellationRequested) throw new OperationCanceledException("请求已取消。");
                 throw new InvalidOperationException("私有模型请求失败。");
@@ -293,6 +293,19 @@ namespace ChengDun {
             return request;
         }
 
+        internal static string ServiceError(int status){
+            switch(status){
+                case 401:return "认证失败（401），请核对密钥。";
+                case 403:return "访问被拒绝（403），请核对模型权限。";
+                case 404:return "未找到接口或模型（404），请核对 /v1 路径和模型名。";
+                case 408:case 504:return "服务器响应超时，请稍后重试。";
+                case 413:return "请求过大（413），请调小缩略图。";
+                case 429:return "请求受限（429），请稍后重试并检查服务额度。";
+                case 400:case 422:return "请求格式不受支持，请检查模型名称和多模态能力。";
+                default:return status>=300 && status<400?"未跟随重定向，请填写最终服务地址。":"私有模型服务返回错误。";
+            }
+        }
+
         static string Send(string baseUrl,string suffix,string method,string key,string body,int timeoutSeconds,CancellationToken token) {
             Uri uri=new Uri(Endpoint(baseUrl,suffix),UriKind.Absolute);
             HttpWebRequest request=CreateRequestCore(uri,method,key,timeoutSeconds);
@@ -319,7 +332,7 @@ namespace ChengDun {
                                 if(token.IsCancellationRequested) throw new OperationCanceledException();
                                 if(timeoutCts.IsCancellationRequested) throw new ModelException("请求超时。");
                                 int code=(int)response.StatusCode;
-                                if(code<200 || code>=300) throw new ModelException("私有模型服务返回错误。");
+                                if(code<200 || code>=300)throw new ModelException(ServiceError(code));
                                 if(!SameEndpoint(uri,response.ResponseUri)) throw new ModelException("私有模型服务返回错误。");
                                 return ReadLimited(response,token,timeoutCts);
                             }
@@ -332,13 +345,16 @@ namespace ChengDun {
                         throw new OperationCanceledException();
                     } catch(WebException ex) {
                         HttpWebResponse errorResponse=ex.Response as HttpWebResponse;
+                        int status=errorResponse==null?0:(int)errorResponse.StatusCode;
                         if(errorResponse!=null) {
                             try { errorResponse.Close(); } catch(Exception) { }
                         }
                         if(token.IsCancellationRequested) throw new OperationCanceledException();
                         if(timeoutCts.IsCancellationRequested || ex.Status==WebExceptionStatus.Timeout)
                             throw new ModelException("请求超时。");
-                        if(errorResponse!=null) throw new ModelException("私有模型服务返回错误。");
+                        if(errorResponse!=null)throw new ModelException(ServiceError(status));
+                        if(ex.Status==WebExceptionStatus.TrustFailure || ex.Status==WebExceptionStatus.SecureChannelFailure)
+                            throw new ModelException("安全连接失败，请核对服务器证书和主机名。");
                         throw new ModelException("无法连接私有模型服务。");
                     } catch(Exception) {
                         if(token.IsCancellationRequested) throw new OperationCanceledException();

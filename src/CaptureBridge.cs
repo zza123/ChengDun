@@ -76,12 +76,15 @@ namespace ChengDun {
         NamedPipeServerStream connection;
         int session,skipped,failures,lost,sourceSkipped,sourceFailures;
         bool active;
+        string watchedPath;
+        readonly Stopwatch heartbeat=new Stopwatch();
         internal volatile string Status="基础模式";
         internal bool Running {get{return thread!=null && thread.IsAlive;}}
         internal void Start(string folder,bool simulate=false) {
             if(Running)return;
             byte[] config=CaptureWire.Folder(folder);
             lock(gate) {
+                watchedPath=folder;heartbeat.Reset();
                 queue.Clear();active=false;stopping=false;sourceSkipped=sourceFailures=lost=0;session++;
                 Status="等待增强监测授权";
             }
@@ -113,7 +116,7 @@ namespace ChengDun {
                             var data=CaptureWire.Decode(CaptureWire.Receive(pipe));
                             lock(gate) {
                                 if(stopping)return;
-                                active=true;Status="增强模式 · 独立采集";
+                                heartbeat.Restart();active=true;Status="增强模式 · 独立采集";
                                 lost=data.Lost;
                                 skipped+=Math.Max(0,data.Skipped-sourceSkipped);
                                 failures+=Math.Max(0,data.Failures-sourceFailures);
@@ -141,6 +144,10 @@ namespace ChengDun {
         }
         internal CaptureSample Sample(CaptureSample dns) {
             lock(gate) {
+                if(active && heartbeat.ElapsedMilliseconds>6000){
+                    active=false;failures++;Status="增强采样超时 · 等待恢复";
+                }
+                dns.WatchedPath=active?watchedPath:null;
                 dns.Session=active?session:0;dns.Signals=queue.ToArray();queue.Clear();
                 dns.Skipped+=skipped;dns.Failures+=failures;dns.Lost=active?lost:0;
                 return dns;

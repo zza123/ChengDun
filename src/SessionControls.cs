@@ -44,6 +44,7 @@ namespace ChengDun {
     }
     public sealed partial class Shell {
         readonly ToastBatch batch=new ToastBatch();
+        bool mapNotification;
         volatile bool locked;
         bool sessionEvents;
         void ObserveSession() {
@@ -66,7 +67,7 @@ namespace ChengDun {
             string msg=batch.Take(DateTime.UtcNow,locked,Get<ComboBox>("ToastMode").SelectedIndex,out page,out priority);
             if(msg==null)return;
             try {
-                toastPage=page;toastTarget=batch.Delivered;
+                mapNotification=false;toastPage=page;toastTarget=batch.Delivered;
                 tray.ShowBalloonTip(5000,priority?"澄盾 · 优先核实":"澄盾 · 活动摘要",msg,
                     priority?System.Windows.Forms.ToolTipIcon.Warning:System.Windows.Forms.ToolTipIcon.Info);
             } catch {Set("ToastHint","托盘通知不可用。请在应用内查看提醒和时间线。");}

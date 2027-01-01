@@ -15,8 +15,8 @@ using System.Text;
 using Microsoft.Win32;
 
 [assembly:AssemblyTitle("澄盾 · 个人安全中心")]
-[assembly:AssemblyVersion("0.7.0.0")]
-[assembly:AssemblyFileVersion("0.7.0.0")]
+[assembly:AssemblyVersion("0.7.1.0")]
+[assembly:AssemblyFileVersion("0.7.1.0")]
 namespace ChengDun {
     public static class Entry {
         [STAThread] public static int Main(string[] args) {
@@ -158,7 +158,10 @@ namespace ChengDun {
                     }
                     Get<ListBox>("Nav").SelectedIndex=toastPage;
                     if(toastPage==2)FocusAlert(toastTarget);
-                    if(toastPage==11)Get<TabControl>("PrivacyTabs").SelectedIndex=1;
+                    if(toastPage==11){
+                        Get<TabControl>("PrivacyTabs").SelectedIndex=mapNotification?0:1;
+                        if(!mapNotification)Get<ComboBox>("DayPick").SelectedIndex=0;
+                    }
                     Window.WindowState=WindowState.Normal;Window.Activate();
                 };
             } catch { /* In-window alerts still work without a notification area. */ }
@@ -248,6 +251,7 @@ namespace ChengDun {
             try {
                 string error="";
                 bool resumed=false;
+                CaptureSample sample=null;
                 var reads=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
                 var current=await Task.Run(()=>{
                     var peers=TcpSnapshot.Read(out error);
@@ -255,7 +259,7 @@ namespace ChengDun {
                     foreach(var p in peers) TcpSnapshot.Identify(p,ids);
                     var wake=new DateTime(Interlocked.Exchange(ref resumeTicks,0),DateTimeKind.Utc);
                     resumed=wake.Ticks>0;
-                    var sample=bridge.Sample(capture.Sample());
+                    sample=bridge.Sample(capture.Sample());
                     DateTime now=DateTime.UtcNow;
                     coverage.Process(detector,now,peers,ids,sample,wake,error,reads);
                     capture.Enrich(peers,now);
@@ -264,7 +268,7 @@ namespace ChengDun {
                 if(disposed) return;
                 readError=error;
                 if(resumed) history.Clear();
-                CountActivity(current,reads);
+                CountActivity(current,reads,sample);
                 Display(current,detector.Notices);
                 ShowCoverage(coverage.Details,coverage.HasGaps);
                 if(Page==3 && !checking && !changing && !Get<ComboBox>("Device").IsDropDownOpen &&
@@ -273,6 +277,7 @@ namespace ChengDun {
                 Set("Status",DateTime.Now.ToString("HH:mm:ss")+"   ·   "+bridge.Status+"  ·  "+capture.DnsStatus+
                     (coverage.HasGaps?"   ·   曾有监测缺口，详见监测设置":"")+(error==""?"":"   ·   "+error));
             } catch(Exception e){
+                insights.Enhanced=insights.DirectoryEnabled=false;insights.WatchedFolder=null;
                 coverage.Report(DateTime.UtcNow,"本轮监测失败，稍后重试");
                 ShowCoverage(coverage.Details,true);
                 Set("Status","本轮监测失败，稍后重试  ·  "+e.GetType().Name);
@@ -356,7 +361,7 @@ namespace ChengDun {
             } catch(Exception ex) {MessageBox.Show(ex.Message,"导出失败");}
         }
         void StartCapture() {
-            if(bridge.Running)bridge.Stop();
+            if(bridge.Running){bridge.Stop();insights.Enhanced=insights.DirectoryEnabled=false;insights.WatchedFolder=null;nextPublish=DateTime.MinValue;}
             else {
                 if(!Confirm("开启增强监测","将请求管理员授权，单独启动本机采集进程。它会统计系统范围的发送量和文件读取类别，可能增加负载。只在你信任此安装目录时继续。\n\n自选目录在停止后才能修改。关闭主窗口即停止采集。"))return;
                 try {bridge.Start(capture.Folder);}

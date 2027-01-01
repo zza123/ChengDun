@@ -73,8 +73,7 @@ namespace ChengDun {
                     var list=await Task.Run(()=>PrivateModel.Models(p.Url,p.Key,p.Timeout,token));
                     token.ThrowIfCancellationRequested();if(disposed)return;
                     auto.IsChecked=false;OffFolder();
-                    var control=Get<ComboBox>("ModelId");control.ItemsSource=list;
-                    if(list.Length>0)control.SelectedIndex=0;
+                    ApplyModelList(Get<ComboBox>("ModelId"),list,p.Model);
                     Job("已取得 "+list.Length+" 个模型，可直接输入其他名称。");
                 });
             });
@@ -83,7 +82,7 @@ namespace ChengDun {
             Click("ExplainDay",()=>Explain(false));
             auto.Checked+=(s,e)=>{
                 var profile=FormProfile();
-                if(profile==null || !Confirm("本次会话自动解读","出现优先提醒后向 "+profile.Url+" 发送当日统计计数，不发送图片、文件名、应用名或地址。每十分钟最多一次，退出失效。")){
+                if(profile==null || !Confirm("本次会话自动解读","出现优先提醒后向 "+profile.Url+" 发送当日采样时段和计数，不发送图片、文件名、应用名或地址。每十分钟最多一次，退出失效。")){
                     auto.IsChecked=false;return;
                 }
                 wantExplanation=false;automatic=profile;
@@ -98,6 +97,10 @@ namespace ChengDun {
             Enable("StopJob",true);Enable("Rescan",false);Job(title+"…");
             try{await work(currentJob.Token);}
             catch(OperationCanceledException){Job("任务已取消。已送达的请求无法撤回。");}
+            catch(PrivateModel.ModelException ex){Job(title+"未完成。"+ex.Message);}
+            catch(InvalidDataException){Job("目录分析响应格式无效。请检查模型能否按要求返回分类数组。");}
+            catch(UnauthorizedAccessException){Job("本地访问被拒绝。请核对目录和存储权限。");}
+            catch(IOException){Job("本地读写失败。请检查目录、审计存储和文件占用。");}
             catch(Exception){Job(currentJob.IsCancellationRequested?"任务已取消。":title+"未完成。请检查目录权限、审计存储、地址、证书、密钥和模型能力。");}
             finally{
                 currentJob.Dispose();currentJob=null;
@@ -115,13 +118,22 @@ namespace ChengDun {
                 image.Save(bytes,System.Drawing.Imaging.ImageFormat.Jpeg);return bytes.ToArray();
             }
         }
+        internal static void ApplyModelList(ComboBox box,string[] models,string current){
+            box.ItemsSource=models;
+            box.SelectedIndex=string.IsNullOrEmpty(current)?(models.Length==0?-1:0):Array.IndexOf(models,current);
+            if(box.SelectedIndex<0)box.Text=current??"";
+        }
+        internal static bool IsBlue(string response){
+            string color=(response??"").Trim().TrimEnd('。','.', '！','!').Trim();
+            return color=="蓝" || color=="蓝色" || string.Equals(color,"blue",StringComparison.OrdinalIgnoreCase);
+        }
         void TestModel(bool vision){
             var p=FormProfile();if(p==null)return;
             RunJob(vision?"测试多模态":"测试文本",async token=>{
                 insightFiles.Audit(vision?"test-image":"test-text");
                 var response=await Task.Run(()=>PrivateModel.Ask(p.Url,p.Model,p.Key,vision?"图片中心是什么颜色？只回答中文颜色。":"请只回答 OK",vision?DemoImage():null,p.Timeout,token));
                 token.ThrowIfCancellationRequested();
-                bool ok=vision?response.Contains("蓝") || response.IndexOf("blue",StringComparison.OrdinalIgnoreCase)>=0:response.Trim().Equals("OK",StringComparison.OrdinalIgnoreCase);
+                bool ok=vision?IsBlue(response):response.Trim().Equals("OK",StringComparison.OrdinalIgnoreCase);
                 Job(ok?"模型正确回答了固定测试样本。":"已收到响应，但答案与样本不符。请复核模型能力。");
             });
         }
@@ -129,16 +141,16 @@ namespace ChengDun {
             var p=auto?automatic:FormProfile();if(p==null)return;
             var day=auto?insights.Day(DateTime.Now):insights.Days.FirstOrDefault(d=>d.Date==Get<ComboBox>("DayPick").SelectedItem as string);
             if(day==null || day.Samples==0){Job("缺少有效采样，请在运行监测后重试。");return;}
-            string facts=InsightFiles.Json(new {day.Date,day.Samples,day.Enhanced,day.DirectorySamples,day.Gaps,day.Limited,day.Unattributed,day.StartupChanges,
-                alerts=day.Apps.Sum(a=>a.Alerts),urgent=day.Apps.Sum(a=>a.Urgent),reads=day.Apps.Sum(a=>a.Reads),
-                related=day.Apps.Sum(a=>a.Related),newEndpoints=day.Apps.Sum(a=>a.NewEndpoints)});
-            if(!auto && !Confirm("发送当日汇总","将以下计数发往 "+p.Url+" 供模型解读。没有文件或应用名称。\n\n"+facts))return;
+            string facts=DayPromptFacts(day);
+            int rounds=day.Samples;
+            if(!auto && !Confirm("发送当日汇总","将以下采样时段和计数发往 "+p.Url+" 供模型解读。没有文件或应用名称。\n\n"+facts))return;
             RunJob("解读日报",async token=>{
                 insightFiles.Audit(auto?"explain-auto":"explain-day");
                 string prompt="只根据以下不完整监测计数写简短中文摘要和核对建议。无法判断全天安全。读取与发送时间相关不能证明泄漏。不要给出命令、网址或操作授权。"+facts;
                 var answer=await Task.Run(()=>PrivateModel.Ask(p.Url,p.Model,p.Key,prompt,null,p.Timeout,token));
                 token.ThrowIfCancellationRequested();if(disposed)return;
-                Set("DayAdvice",day.Date+" · AI 建议，未经核实　"+new string(answer.Where(c=>!char.IsControl(c)||c=='\n').Take(1200).ToArray()));
+                day.AdviceSamples=rounds;
+                SetDayAdvice(day,new string(answer.Where(c=>!char.IsControl(c)||c=='\n').Take(1200).ToArray()));
                 Job("解读已更新。模型没有系统操作权限。");
             });
         }

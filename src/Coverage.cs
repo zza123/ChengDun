@@ -5,7 +5,8 @@ using System.Linq;
 namespace ChengDun {
     internal sealed class CaptureSample {
         public Signal[] Signals=new Signal[0];
-        public int Session,Skipped,Failures,Lost;
+        public int Session,Skipped,Failures,Lost,UnattributedReads;
+        public string WatchedPath;
     }
 
     // Owned by the sampler. Only short, non-identifying diagnostics survive a poll.
@@ -43,6 +44,8 @@ namespace ChengDun {
             session=sample.Session;skipped=sample.Skipped;failures=sample.Failures;
             previous=now;
             detector.Tick(now,peers,sample.Signals.Where(s=>s.At>=cutoff),ids,reads);
+            sample.UnattributedReads=detector.UnattributedReads;
+            if(sample.UnattributedReads>0)issues.Add("有 "+sample.UnattributedReads+" 批关注目录读取无法归属");
             if(detector.Discarded>discarded) issues.Add("跳过时间异常或延迟过久的事件 "+(detector.Discarded-discarded)+" 条");
             discarded=detector.Discarded;
             if(detector.Limited && !limited) issues.Add("监测记录达到容量上限");

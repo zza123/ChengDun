@@ -36,7 +36,7 @@ namespace ChengDun {
             Click("ClearCatalog",()=>{
                 OffFolder();
                 Get<CheckBox>("AutoRescan").IsChecked=false;
-                mapRoot=null;mapSkipped=0;map=new Candidate[0];ShowMap();
+                mapRoot=null;mapSkipped=0;insights.MapLimited=false;insights.MapScannedUtc=null;map=new Candidate[0];ShowMap();
                 Job("已清空本次扫描和纠错。监测设置中的关注目录需另行清除。");
             });
             Click("WatchCatalog",()=>{
@@ -57,7 +57,8 @@ namespace ChengDun {
                 foreach(var item in list.SelectedItems.Cast<Candidate>()){
                     item.Kind=(string)Get<ComboBox>("Correction").SelectedItem;item.Reason="手动确认";
                 }
-                ShowMap();Job("分类已修正，保留到清空地图或退出。");
+                InvalidateSuggestions();ShowMap();
+                Job(folderProfile==null?"分类已修正，保留到清空地图或退出。":"已修正。下次复查将按当前授权更新目录建议。");
             });
             Click("Classify",ClassifyImages);
         }
@@ -65,12 +66,24 @@ namespace ChengDun {
             Get<ListBox>("Nav").SelectedIndex=10;Get<ScrollViewer>("Settings").ScrollToEnd();
             Get<TextBlock>("Folder").BringIntoView();
         }
+        void InvalidateSuggestions(){
+            previousFacts=null;
+            foreach(var row in map)row.FolderLabel=null;
+        }
         void ShowMap(){
             var list=Get<DataGrid>("MapList");
             if(list.ItemsSource!=map)list.ItemsSource=map;else list.Items.Refresh();
-            var groups=map.GroupBy(x=>x.Kind).OrderByDescending(g=>g.Count()).ToArray();
+            var groups=map.GroupBy(x=>x.Kind).OrderByDescending(g=>Sensitivity(g.First())).ThenByDescending(g=>g.Count()).ToArray();
             insights.Categories=groups.ToDictionary(g=>g.Key,g=>g.Count());
-            var stats=map.Length+" 项候选　·　跳过 "+mapSkipped+" 项　·　"+string.Join("　",groups.Select(g=>g.Key+" "+g.Count()));
+            insights.MapSkipped=mapSkipped;
+            var folders=map.GroupBy(x=>Path.GetDirectoryName(x.Source.Path),StringComparer.OrdinalIgnoreCase).ToArray();
+            insights.FolderTotal=folders.Length;
+            insights.FoldersReviewed=folders.Count(g=>g.All(x=>x.FolderLabel!=null));
+            var status=(insights.MapLimited?"范围不完整，请分目录复查　·　":"")+(mapSkipped>0?"跳过 "+mapSkipped+" 项　·　":"");
+            var summary=insights.FoldersReviewed==0?"":"　·　AI 目录 "+insights.FoldersReviewed+"/"+folders.Length;
+            var stats=mapRoot==null?"尚未扫描":status+map.Length+" 项候选"+summary+"　·　"+string.Join("　",groups.Select(g=>g.Key+" "+g.Count()));
+            Get<TextBlock>("MapStats").Foreground=insights.MapLimited?System.Windows.Media.Brushes.SaddleBrown:System.Windows.Media.Brushes.Teal;
+            nextPublish=DateTime.MinValue;
             Set("MapStats",stats);Get<TextBlock>("MapStats").ToolTip=stats;
             Set("MapPath",mapRoot??"未选择目录。扫描仅在本机运行。");
             Get<TextBlock>("MapPath").ToolTip=mapRoot;
@@ -79,8 +92,8 @@ namespace ChengDun {
         void ScanCatalog(string root){
             if(string.IsNullOrEmpty(root))return;
             RunJob("本地扫描",async token=>{
-                int skipped=0;
-                var items=await Task.Run(()=>PrivacyCatalog.Scan(root,3000,token,out skipped));
+                int skipped=0;bool limited=false;
+                var items=await Task.Run(()=>PrivacyCatalog.Scan(root,3000,token,out skipped,out limited));
                 token.ThrowIfCancellationRequested();if(disposed)return;
                 bool same=mapRoot==root;
                 var old=map.ToDictionary(x=>x.Source.Path);
@@ -90,17 +103,15 @@ namespace ChengDun {
                     if(same && old.TryGetValue(x.Path,out cached) && cached.Same(x))return cached;
                     added++;
                     return new Candidate{Source=x,Kind=x.Kind,Reason=x.Reason};
-                }).ToArray();
+                }).OrderByDescending(row=>Sensitivity(row)).ToArray();
                 if(!same){OffFolder();Get<CheckBox>("AutoRescan").IsChecked=false;}
-                if(added>0 || items.Length!=old.Count){
-                    foreach(var row in map)row.FolderLabel=null;
-                    previousFacts=null;
-                }
+                if(added>0 || items.Length!=old.Count)InvalidateSuggestions();
+                insights.MapLimited=limited;insights.MapScannedUtc=DateTime.UtcNow.ToString("o");
                 mapSkipped=skipped;mapRoot=root;nextScan=DateTime.UtcNow.AddMinutes(15);
                 ShowMap();
-                Job("本地扫描完成　·　新增或变化 "+added+" 项，最多展示 3000 项。未发送内容。");
+                Job((limited?"扫描或展示范围受限，请检查权限或分目录复查。":"本地扫描完成。")+"新增或变化 "+added+" 项。");
                 if(same && added>0 && tray!=null && sessionEvents && !locked && Get<ComboBox>("ToastMode").SelectedIndex==0){
-                    try{toastPage=11;tray.ShowBalloonTip(4000,"澄盾 · 隐私地图","本地复查发现 "+added+" 项新增或变化，请核对。",System.Windows.Forms.ToolTipIcon.Info);}catch{}
+                    try{mapNotification=true;toastPage=11;tray.ShowBalloonTip(4000,"澄盾 · 隐私地图","本地复查发现 "+added+" 项新增或变化，请核对。",System.Windows.Forms.ToolTipIcon.Info);}catch{}
                 }
                 await ReviewFolders(token);
             });
@@ -114,6 +125,7 @@ namespace ChengDun {
             if(chosen.Length==0 || chosen.Length>12 || chosen.Any(i=>!i.Source.Image)){
                 Job("请选择 1 至 12 张受支持的 JPEG 或 PNG 图片。不会发送其他文件。");return;
             }
+            if(chosen.Any(x=>x.Reason=="手动确认")){Job("所选图片含手动确认的分类。请取消选择这些图片，保留人工结果。");return;}
             var p=FormProfile();if(p==null)return;
             RunJob("多模态分类",async token=>{
                 var previews=new List<byte[]>();
@@ -135,7 +147,10 @@ namespace ChengDun {
                     insightFiles.Audit("classify-thumbnail");
                     var result=await Task.Run(()=>PrivateModel.Ask(p.Url,p.Model,p.Key,prompt,bytes,p.Timeout,token));
                     token.ThrowIfCancellationRequested();if(disposed)return;
-                    row.Kind=ImageLabel(result);row.Reason="AI 建议";count++;
+                    if(row.Reason!="手动确认"){
+                        row.Kind=ImageLabel(result);row.Reason="AI 建议";InvalidateSuggestions();
+                    }
+                    count++;
                     ShowMap();
                 }
                 Job("已处理 "+count+" 张图片。请复核模型建议，未改变文件权限。");

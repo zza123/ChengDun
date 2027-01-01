@@ -134,6 +134,7 @@ namespace ChengDun {
         public const int Window=60;
         public const long Burst=5*1024*1024, Related=64*1024;
         class Destination {
+            public int Number;
             public DateTime First,Last;
         }
         class Flow {
@@ -153,9 +154,11 @@ namespace ChengDun {
         readonly Dictionary<string,DateTime> quiet=new Dictionary<string,DateTime>();
         readonly Dictionary<string,Destination> seen=new Dictionary<string,Destination>(StringComparer.OrdinalIgnoreCase);
         readonly List<Notice> notes=new List<Notice>();
+        int nextDestination;
         public Notice[] Notices {get {return notes.ToArray();}}
         public bool Limited;
         public int Discarded {get;private set;}
+        internal int UnattributedReads {get;private set;}
         public Func<int,string,DateTime,DateTime,string> DnsHint;
         public static string Classify(string path,string folder) {
             if(String.IsNullOrWhiteSpace(path)) return null;
@@ -175,7 +178,7 @@ namespace ChengDun {
             if(!seen.TryGetValue(key,out d)) {
                 if(seen.Count>=16384) {Limited=true;return null;}
                 added=true;
-                seen.Add(key,d=new Destination{First=at,Last=at});
+                seen.Add(key,d=new Destination{Number=++nextDestination,First=at,Last=at});
             } else {
                 if(at<d.First) d.First=at;
                 if(at>d.Last) d.Last=at;
@@ -184,7 +187,8 @@ namespace ChengDun {
         }
         public void ResetWindow(bool resetClock) {
             reads.Clear();flows.Clear();
-            if(resetClock) {seen.Clear();quiet.Clear();}
+            UnattributedReads=0;
+            if(resetClock) {seen.Clear();quiet.Clear();nextDestination=0;}
         }
 
         // Signals can arrive up to one window late. Keep enough history to evaluate
@@ -204,8 +208,8 @@ namespace ChengDun {
             foreach(var b in parts) if(b.At>=from && b.At<=through) total+=b.Bytes;
             return total;
         }
-        void Add(Peer p,DateTime now,string level,string title,string text,string advice,int delay=300,string summary=null) {
-            string key=App(p)+"|"+title+"|"+level;
+        void Add(Peer p,DateTime now,string level,string title,string text,string advice,int delay=300,string summary=null,bool perPeer=false) {
+            string key=perPeer?App(p)+"|"+title+"|"+p.Transport+"|"+p.Address+"|"+p.Port:App(p)+"|"+title+"|"+level;
             DateTime prior;
             if(quiet.TryGetValue(key,out prior) && (now-prior).TotalSeconds<delay) return;
             if(quiet.Count>=8192){Limited=true;return;}
@@ -219,6 +223,7 @@ namespace ChengDun {
             if(notes.Count>200) notes.RemoveAt(notes.Count-1);
         }
         public void Tick(DateTime now,List<Peer> peers,IEnumerable<Signal> input,Dictionary<int,Peer> identities,Dictionary<string,int> folderReads=null) {
+            UnattributedReads=0;
             var cutoff=now.AddSeconds(-2*Window);
             Trim(cutoff);
             foreach(var k in quiet.Where(x=>(now-x.Value).TotalMinutes>10).Select(x=>x.Key).ToList()) quiet.Remove(k);
@@ -250,7 +255,10 @@ namespace ChengDun {
                     id=new Peer {Pid=s.Pid}; TcpSnapshot.Identify(id,identities);
                 }
                 // Never assign a delayed event to a newer process with a recycled PID.
-                if(id.Start==DateTime.MinValue || id.Start>s.At || String.IsNullOrEmpty(id.Location)) continue;
+                if(id.Start==DateTime.MinValue || id.Start>s.At || String.IsNullOrWhiteSpace(id.Location)) {
+                    if(s.Category=="指定目录") UnattributedReads++;
+                    continue;
+                }
                 if(s.Category!=null) {
                     if(s.Category=="指定目录" && folderReads!=null){
                         int count;folderReads.TryGetValue(id.Location,out count);folderReads[id.Location]=count+1;
@@ -316,12 +324,14 @@ namespace ChengDun {
                         " 发送约 "+Peer.Format(after)+"（"+p.Transport+"，"+(dest==null?"地址历史不足":fresh?"本次观察中新见地址":"近期已见地址")+"）。",
                         "核对是否在登录、备份或同步。时间关联不能证明发出了该文件，未读取报文内容。",
                         summary:(r.Category=="指定目录"?"关注目录":"其他敏感路径")+"读取后 "+(int)(s.At-r.At).TotalSeconds+
-                            " 秒内观测到发送 "+after+" 字节，"+(dest==null?"历史不足":fresh?"新见地址":"已见地址")+"，内容未知");
+                            " 秒内观测到发送 "+after+" 字节，"+(dest==null?"历史不足":fresh?"新见地址":"已见地址")+
+                            "，目标编号 "+(dest==null?"未记录":dest.Number.ToString())+"，内容未知",perPeer:true);
                 }
                 long sum=fresh?Total(f,from,s.At):0;
                 if(sum>=Burst) Add(p,s.At,"关注","短时向新地址大量发送",
                     "首次观察到此程序与该地址通信后 60 秒内，向 "+p.Target+" 发送约 "+Peer.Format(sum)+"。",
-                    "检查是否正在上传文件、开会或同步云盘。新地址不代表恶意地址。");
+                    "检查是否正在上传文件、开会或同步云盘。新地址不代表恶意地址。",
+                    summary:"目标编号 "+(dest==null?"未记录":dest.Number.ToString())+" 首次观察后 60 秒内观测到发送 "+sum+" 字节，内容未知",perPeer:true);
             }
         }
     }

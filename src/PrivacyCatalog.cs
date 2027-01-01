@@ -48,18 +48,24 @@ namespace ChengDun {
         }
 
         internal static PrivacyItem[] Scan(string root,int limit,CancellationToken token,out int skipped) {
+            bool limited;
+            return Scan(root,limit,token,out skipped,out limited);
+        }
+        internal static PrivacyItem[] Scan(string root,int limit,CancellationToken token,out int skipped,out bool limited) {
             skipped=0;
+            limited=false;
             if(limit<=0) throw new ArgumentOutOfRangeException("limit");
             if(limit>MaxItems) limit=MaxItems;
             token.ThrowIfCancellationRequested();
             string full=ValidateRoot(root);
             long budget=Math.Min(100000L,Math.Max(2048L,(long)limit*64L));
-            int visited=0, skip=0;
+            int visited=0, skip=0, kept=0;
             bool stop=false;
-            var items=new List<PrivacyItem>();
+            var buckets=new List<PrivacyItem>[Clues.Length+1];
+            for(int i=0;i<buckets.Length;i++) buckets[i]=new List<PrivacyItem>();
             var stack=new Stack<KeyValuePair<DirectoryInfo,int>>();
             stack.Push(new KeyValuePair<DirectoryInfo,int>(new DirectoryInfo(full),0));
-            while(stack.Count>0 && items.Count<limit && !stop) {
+            while(stack.Count>0 && !stop) {
                 token.ThrowIfCancellationRequested();
                 var frame=stack.Pop();
                 IEnumerator<FileSystemInfo> en=null;
@@ -67,45 +73,67 @@ namespace ChengDun {
                     en=frame.Key.EnumerateFileSystemInfos().GetEnumerator();
                     while(true) {
                         token.ThrowIfCancellationRequested();
-                        if(items.Count>=limit) break;
-                        if(visited>=budget) {skip++;stop=true;break;}
                         FileSystemInfo e;
                         try {if(!en.MoveNext()) break;e=en.Current;}
-                        catch {skip++;break;}
+                        catch {limited=true;skip++;break;}
+                        if(visited>=budget) {limited=true;skip++;stop=true;break;}
                         visited++;
                         FileAttributes a;
-                        try {a=e.Attributes;} catch {skip++;continue;}
+                        try {a=e.Attributes;} catch {limited=true;skip++;continue;}
                         if((a&FileAttributes.ReparsePoint)!=0 || (a&(FileAttributes.Hidden|FileAttributes.System))!=0 || Cloud(a)) {skip++;continue;}
                         string name=e.Name, path=e.FullName;
                         string rel=path.Substring(full.Length).TrimStart('\\');
                         if(Secret(rel,name)) {skip++;continue;}
                         int depth=frame.Value+1;
                         if((a&FileAttributes.Directory)!=0) {
-                            if(depth>=MaxDepth || SkipDir(name)) {skip++;continue;}
+                            if(SkipDir(name)) {skip++;continue;}
+                            if(depth>=MaxDepth) {limited=true;skip++;continue;}
                             stack.Push(new KeyValuePair<DirectoryInfo,int>((DirectoryInfo)e,depth));
                             continue;
                         }
-                        if(depth>MaxDepth) {skip++;continue;}
+                        if(depth>MaxDepth) {limited=true;skip++;continue;}
                         string kind;
                         if(!Kinds.TryGetValue(Path.GetExtension(name),out kind)) continue;
                         var fi=e as FileInfo;
                         if(fi==null) continue;
                         long len,ticks;
-                        try {len=fi.Length;ticks=fi.LastWriteTimeUtc.Ticks;} catch {skip++;continue;}
+                        try {len=fi.Length;ticks=fi.LastWriteTimeUtc.Ticks;} catch {limited=true;skip++;continue;}
                         string reason;
                         string category=Classify(Path.GetFileName(full)+"\\"+rel,kind,out reason);
-                        items.Add(new PrivacyItem {Path=path,Kind=category,Reason=reason,
-                            Length=len,ModifiedTicks=ticks,Image=IsImage(name),Scanned=true,Root=full});
+                        var item=new PrivacyItem {Path=path,Kind=category,Reason=reason,
+                            Length=len,ModifiedTicks=ticks,Image=IsImage(name),Scanned=true,Root=full};
+                        int risk=Risk(category);
+                        if(kept<limit) {
+                            buckets[risk].Add(item);
+                            kept++;
+                        } else {
+                            limited=true;skip++;
+                            int low=-1;
+                            for(int i=0;i<buckets.Length;i++)
+                                if(buckets[i].Count>0) {low=i;break;}
+                            if(low>=0 && risk>low) {
+                                var bucket=buckets[low];
+                                bucket.RemoveAt(bucket.Count-1);
+                                buckets[risk].Add(item);
+                            }
+                        }
                     }
-                } catch(OperationCanceledException){throw;} catch {skip++;}
+                } catch(OperationCanceledException){throw;} catch {limited=true;skip++;}
                   finally {if(en!=null) en.Dispose();}
             }
             skipped=skip;
+            var items=new List<PrivacyItem>(kept);
+            for(int i=0;i<buckets.Length;i++) items.AddRange(buckets[i]);
             items.Sort(delegate(PrivacyItem x,PrivacyItem y) {
                 int c=StringComparer.OrdinalIgnoreCase.Compare(x.Path,y.Path);
                 return c!=0?c:StringComparer.Ordinal.Compare(x.Path,y.Path);
             });
             return items.ToArray();
+        }
+        static int Risk(string kind) {
+            for(int i=0;i<Clues.Length;i++)
+                if(string.Equals(Clues[i][0],kind,StringComparison.Ordinal)) return Clues.Length-i;
+            return 0;
         }
         static bool Cloud(FileAttributes a) {return ((int)a&CloudMask)!=0;}
         static bool IsImage(string name) {
@@ -131,14 +159,38 @@ namespace ChengDun {
             string ext=Path.GetExtension(name);
             foreach(var clue in Clues)
                 for(int i=1;i<clue.Length;i++)
-                    if(name.Contains(clue[i])) {reason="文件名含“"+clue[i]+"”";return clue[0];}
+                    if(ClueHit(name,clue[i])) {reason="文件名含“"+clue[i]+"”";return clue[0];}
             foreach(var clue in Clues)
                 for(int i=1;i<clue.Length;i++)
-                    if(lower.Contains(clue[i])) {reason="路径含“"+clue[i]+"”";return clue[0];}
+                    if(ClueHit(lower,clue[i])) {reason="路径含“"+clue[i]+"”";return clue[0];}
             if(kind=="照片") {reason="扩展名 "+ext+"，常见照片文件";return "私人照片";}
             if(kind=="代码") {reason="扩展名 "+ext+"，常见代码文件";return "项目资料";}
             if(kind=="视频" || kind=="音频") {reason="扩展名 "+ext+"，常见"+kind+"文件";return "其他隐私";}
             reason="扩展名 "+ext+"，常见"+kind+"文件，未发现明显隐私特征";return "普通文件";
+        }
+        static bool AsciiWord(string text) {
+            if(string.IsNullOrEmpty(text)) return false;
+            for(int i=0;i<text.Length;i++) {
+                char c=text[i];
+                if(c<'a' || c>'z') return false;
+            }
+            return true;
+        }
+        static bool AsciiLetter(char c) {
+            return (c>='a' && c<='z') || (c>='A' && c<='Z');
+        }
+        static bool ClueHit(string text,string clue) {
+            if(string.IsNullOrEmpty(text) || string.IsNullOrEmpty(clue)) return false;
+            if(!AsciiWord(clue)) return text.IndexOf(clue,StringComparison.Ordinal)>=0;
+            int start=0;
+            while(start<=text.Length-clue.Length) {
+                int at=text.IndexOf(clue,start,StringComparison.Ordinal);
+                if(at<0) return false;
+                int end=at+clue.Length;
+                if((at==0 || !AsciiLetter(text[at-1])) && (end>=text.Length || !AsciiLetter(text[end]))) return true;
+                start=at+1;
+            }
+            return false;
         }
         static bool Local(string path) {
             return !string.IsNullOrWhiteSpace(path) && path.Length>=3 && char.IsLetter(path[0]) &&

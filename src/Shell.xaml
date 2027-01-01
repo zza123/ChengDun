@@ -80,7 +80,7 @@
    </StackPanel>
    <StackPanel DockPanel.Dock="Bottom" Margin="24,0,0,18">
     <TextBlock Name="Account" Foreground="#B3C7D9" FontSize="13"/>
-    <TextBlock Text="个人版   /   0.7.0  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
+    <TextBlock Text="个人版   /   0.7.1  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
    </StackPanel>
    <ListBox Name="Nav" Background="Transparent" BorderThickness="0" Margin="12,0" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Margin="0,3,14,0"/><TextBlock Text="安全概览"/></StackPanel></ListBoxItem>
@@ -611,7 +611,7 @@
          <Button Name="ReviewPending" Content="核对提醒" Style="{StaticResource Secondary}" Margin="8,0"/>
          <CheckBox Name="AutoExplain" Content="本次会话自动解读优先提醒" VerticalAlignment="Center"/>
         </WrapPanel>
-        <CheckBox Name="ReadToast" Content="本次会话提醒当天首次观测到的关注目录读取（按程序合并）" Margin="0,0,0,8"/>
+        <CheckBox Name="ReadToast" Content="本次会话提醒当天首次读取（按程序和关注目录分别记录）" Margin="0,0,0,8"/>
         <TextBlock Name="DayAdvice" Style="{StaticResource Hint}" Text="解读仅用汇总计数，不发送路径、应用名、地址或文件内容。"/>
         <TextBlock Text="程序画像　·　按本地日期" Style="{StaticResource H2}" Margin="0,14,0,7"/>
         <ComboBox Name="DayPick" AutomationProperties.Name="日报日期" Width="160" HorizontalAlignment="Left" Padding="6"/>
@@ -672,7 +672,7 @@
          <Button Name="EraseDays" Content="关闭并删除日报" Style="{StaticResource Secondary}"/>
         </WrapPanel>
         <TextBlock Name="ShareState" Style="{StaticResource Hint}"/>
-        <TextBlock Text="独立日报默认仅在内存。持久化后记录程序名、路径编号、事件计数和核验版本编号，不含原文件、完整路径或网络地址。关闭共享无法收回客户端已读取的摘要。" Style="{StaticResource Hint}"/>
+        <TextBlock Text="独立日报默认仅在内存。持久化后记录程序名、路径编号、匿名目录编号、事件计数和核验版本编号，不含原文件、完整路径或网络地址。关闭共享无法收回客户端已读取的摘要。" Style="{StaticResource Hint}"/>
         <TextBlock Text="近期操作　·　只记录时间和操作类型" Style="{StaticResource H2}" Margin="0,18,0,8"/>
         <WrapPanel><Button Name="ReadAudit" Content="查看记录" Style="{StaticResource Secondary}"/><Button Name="ClearAudit" Content="清空记录" Margin="8,0" Style="{StaticResource Secondary}"/></WrapPanel>
         <TextBlock Name="AuditLog" Style="{StaticResource Hint}" Margin="0,10,0,0"/>

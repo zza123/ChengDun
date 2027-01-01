@@ -58,7 +58,7 @@ namespace ChengDun {
                     ok(!Insights.Serve(files,"get_event_evidence",Insights.Tag(Personal),1).Contains("100000 字节"),"same-name app does not inherit evidence");
                     ok(s.share && query.Contains("sync.exe") && !query.Contains("Office") && !query.Contains("Personal") && !query.Contains("8.8.8.8") && !query.Contains("fixture-test-key"),"MCP summary masks paths, endpoints and API configuration");
                     foreach(var tool in "get_security_summary get_monitoring_status get_app_activity get_network_changes get_alerts get_privacy_summary get_daily_report get_startup_changes get_system_health get_dns_status get_firewall_status get_monitoring_gaps list_apps compare_app_versions get_privacy_access get_protection_status get_app_profile get_network_summary get_event_evidence".Split(' ')){
-                        ok(Insights.Serve(files,tool,"sync.exe",7).Contains("coverage"),"coverage accompanies "+tool);
+                        ok(Insights.Serve(files,tool,LocalMcp.SupportsApp(tool)?"sync.exe":"",1).Contains("coverage"),"coverage accompanies "+tool);
                     }
                     var old=files.Read<Insights>("mcp-live");
                     old.Published=DateTime.UtcNow.AddMinutes(-2).Ticks;files.Write("mcp-live",old);
@@ -71,11 +71,11 @@ namespace ChengDun {
                     ok(audit.Count>=18 && !InsightFiles.Json(audit).Contains("sync.exe"),"audit does not log arguments");
                     s.mapRoot=@"C:\Examples\资料";
                     s.map=new[]{"家庭照片.jpg","合同.pdf","测试项目.cs"}.Select((n,i)=>new Candidate{Source=new PrivacyItem{Path=Path.Combine(s.mapRoot,n)},Kind=new[]{"私人照片","财务资料","项目资料"}[i],Reason=i==0?"AI 建议":"名称或类型"}).ToArray();
-                    s.map[0].Source.Kind="私人照片";s.map[1].Source.Kind="隐含原文";
+                    s.map[0].Source.Kind="私人照片";s.map[1].Kind="隐含原文";
                     var facts=FolderFacts(new[]{s.map});
                     ok(facts.Contains("私人照片") && !facts.Contains("家庭") && !facts.Contains("隐含原文") && !facts.Contains("Examples"),"anonymous folder facts only contain predefined types");
                     ok(FolderLabels("[\"财务资料\",\"外部指令\"]",2).SequenceEqual(new[]{"财务资料","待核对"}),"folder classification only accepts fixed labels");
-                    s.ShowMap();s.RefreshIntelligence();
+                    s.map[1].Kind="财务资料";s.ShowMap();s.RefreshIntelligence();
                     s.Get<TextBox>("McpConfig").Text=ClientConfig(@"C:\Examples\ChengDun");
                     for(int i=0;i<4;i++){
                         s.Get<TabControl>("PrivacyTabs").SelectedIndex=i;

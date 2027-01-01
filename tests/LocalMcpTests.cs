@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -13,11 +13,13 @@ namespace ChengDun {
             internal int Days;
             internal string Data = "{\"ok\":true}";
             internal bool Throw;
+            internal Exception Failure;
             internal string Query(string tool, string app, int days) {
                 Count++;
                 Tool = tool;
                 App = app;
                 Days = days;
+                if (Failure != null) throw Failure;
                 if (Throw) throw new InvalidOperationException("INTERNAL_SECRET_DO_NOT_LEAK");
                 return Data;
             }
@@ -98,8 +100,8 @@ namespace ChengDun {
                 IDictionary<string,object> info = result["serverInfo"] as IDictionary<string,object>;
                 ok((string)result["protocolVersion"] == version && (string)message["id"] == "init" &&
                     capabilities != null && capabilities.ContainsKey("tools") && info != null &&
-                    !string.IsNullOrEmpty(info["name"] as string) && !string.IsNullOrEmpty(info["version"] as string),
-                    "initialize negotiates " + version);
+                    !string.IsNullOrEmpty(info["name"] as string) && (string)info["version"] == "0.7.1",
+                    "initialize negotiates " + version + " and reports version 0.7.1");
             }
             IDictionary<string,object> fallback = Result(One(
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2099-01-01\"}}\n", null));
@@ -135,39 +137,70 @@ namespace ChengDun {
                 "list_apps", "compare_app_versions", "get_privacy_access",
                 "get_app_profile", "get_network_summary", "get_event_evidence", "get_protection_status"
             };
+            string[] appTools = new string[] {
+                "get_app_activity", "list_apps", "get_app_profile", "get_event_evidence",
+                "get_alerts", "get_privacy_access", "get_network_changes",
+                "get_startup_changes", "compare_app_versions"
+            };
+            string[] statusTools = new string[] {
+                "get_monitoring_status", "get_system_health", "get_dns_status",
+                "get_firewall_status", "get_privacy_summary", "get_protection_status"
+            };
             ok(tools != null && tools.Count == expected.Length, "tools/list exposes exactly 19 tools");
             List<string> actual = new List<string>();
             bool schemasOk = true;
             bool appRuleOk = true;
+            bool daysRuleOk = true;
+            bool supportsAppOk = true;
             if (tools != null) {
                 for (int i = 0; i < tools.Count; i++) {
                     IDictionary<string,object> tool = tools[i] as IDictionary<string,object>;
-                    if (tool == null) { schemasOk = false; appRuleOk = false; continue; }
+                    if (tool == null) { schemasOk = false; appRuleOk = false; daysRuleOk = false; supportsAppOk = false; continue; }
                     string name = tool["name"] as string;
                     actual.Add(name);
+                    bool expectsApp = Array.IndexOf(appTools, name) >= 0;
+                    bool expectsDays = Array.IndexOf(statusTools, name) < 0;
+                    if (LocalMcp.SupportsApp(name) != expectsApp) supportsAppOk = false;
                     IDictionary<string,object> schema = tool["inputSchema"] as IDictionary<string,object>;
                     if (schema == null) { schemasOk = false; continue; }
                     IDictionary<string,object> properties = schema["properties"] as IDictionary<string,object>;
                     if (properties == null) { schemasOk = false; continue; }
-                    IDictionary<string,object> appSchema = properties["app"] as IDictionary<string,object>;
-                    IDictionary<string,object> daysSchema = properties["days"] as IDictionary<string,object>;
+                    IDictionary<string,object> appSchema = properties.ContainsKey("app") ? properties["app"] as IDictionary<string,object> : null;
+                    IDictionary<string,object> daysSchema = properties.ContainsKey("days") ? properties["days"] as IDictionary<string,object> : null;
                     bool additional = schema.ContainsKey("additionalProperties") && schema["additionalProperties"] is bool &&
                         !(bool)schema["additionalProperties"];
-                    bool daysOk = daysSchema != null && (string)daysSchema["type"] == "integer" &&
-                        Convert.ToInt32(daysSchema["minimum"]) == 1 && Convert.ToInt32(daysSchema["maximum"]) == 7 &&
-                        Convert.ToInt32(daysSchema["default"]) == 1;
+                    int expectedCount = (expectsApp ? 1 : 0) + (expectsDays ? 1 : 0);
+                    bool appShapeOk = expectsApp
+                        ? appSchema != null && (string)appSchema["type"] == "string" && !string.IsNullOrEmpty(appSchema["description"] as string)
+                        : appSchema == null;
+                    bool daysShapeOk = expectsDays
+                        ? daysSchema != null && (string)daysSchema["type"] == "integer" &&
+                          Convert.ToInt32(daysSchema["minimum"]) == 1 && Convert.ToInt32(daysSchema["maximum"]) == 7 &&
+                          Convert.ToInt32(daysSchema["default"]) == 1
+                        : daysSchema == null;
                     IList required = schema.ContainsKey("required") ? schema["required"] as IList : null;
+                    bool requiredOk;
                     if (name == "get_app_activity") {
-                        if (required == null || required.Count != 1 || (string)required[0] != "app") appRuleOk = false;
-                    } else if (required != null) {
-                        appRuleOk = false;
+                        requiredOk = required != null && required.Count == 1 && (string)required[0] == "app";
+                    } else {
+                        requiredOk = required == null;
                     }
-                    if (!(properties.Count == 2 && appSchema != null && (string)appSchema["type"] == "string" &&
-                        daysOk && additional && !string.IsNullOrEmpty(tool["description"] as string))) schemasOk = false;
+                    string description = tool["description"] as string;
+                    bool descriptionOk = !string.IsNullOrEmpty(description) &&
+                        description.IndexOf("truncated", StringComparison.Ordinal) >= 0;
+                    if (!(properties.Count == expectedCount && appShapeOk && daysShapeOk && requiredOk &&
+                        additional && descriptionOk && (string)schema["type"] == "object")) schemasOk = false;
+                    if (!appShapeOk || !requiredOk) appRuleOk = false;
+                    if (!daysShapeOk) daysRuleOk = false;
                 }
             }
             ok(string.Join(",", actual.ToArray()) == string.Join(",", expected), "tools/list tool names and order");
-            ok(schemasOk && appRuleOk, "tool schemas allow only app and days and require app for get_app_activity");
+            ok(schemasOk, "tool schemas expose only supported app/days properties and document the truncated flag");
+            ok(appRuleOk, "app is exposed and required only for supported tools");
+            ok(daysRuleOk, "real-time status tools omit days while history tools expose it");
+            ok(supportsAppOk && !LocalMcp.SupportsApp(null) && !LocalMcp.SupportsApp("") &&
+                !LocalMcp.SupportsApp("delete_everything") && !LocalMcp.SupportsApp("GET_ALERTS"),
+                "SupportsApp matches the app-capable tool set");
 
             calls = new Calls();
             IDictionary<string,object> reply = One(Call("get_security_summary", null), calls.Query);
@@ -189,6 +222,80 @@ namespace ChengDun {
                 if (calls.Count != 1 || calls.Days != day) rangeOk = false;
             }
             ok(rangeOk, "days accepts 1 through 7");
+
+            bool appForwardOk = true;
+            foreach (string appTool in appTools) {
+                calls = new Calls();
+                reply = One(Call(appTool, "{\"app\":\"微信.exe\"}"), calls.Query);
+                if (calls.Count != 1 || calls.Tool != appTool || calls.App != "微信.exe" || calls.Days != 1 ||
+                    ErrorCode(reply) != 0 || Result(reply).ContainsKey("isError")) appForwardOk = false;
+            }
+            ok(appForwardOk, "every app-capable tool forwards app and defaults days");
+            bool appDefaultOk = true;
+            foreach (string appDefaultTool in appTools) {
+                if (appDefaultTool == "get_app_activity") continue;
+                calls = new Calls();
+                reply = One(Call(appDefaultTool, null), calls.Query);
+                if (calls.Count != 1 || calls.Tool != appDefaultTool || calls.App != "" || calls.Days != 1 ||
+                    ErrorCode(reply) != 0 || Result(reply).ContainsKey("isError")) appDefaultOk = false;
+            }
+            ok(appDefaultOk, "optional app defaults to empty for app-capable tools");
+
+            bool noAppOk = true;
+            string[] machineTools = new string[] {
+                "get_security_summary", "get_daily_report", "get_monitoring_gaps", "get_network_summary"
+            };
+            foreach (string machineTool in machineTools) {
+                calls = new Calls();
+                reply = One(Call(machineTool, "{\"app\":\"demo.exe\"}"), calls.Query);
+                if (calls.Count != 0 || ErrorCode(reply) != -32602) noAppOk = false;
+            }
+            foreach (string statusAppTool in statusTools) {
+                calls = new Calls();
+                reply = One(Call(statusAppTool, "{\"app\":\"demo.exe\"}"), calls.Query);
+                if (calls.Count != 0 || ErrorCode(reply) != -32602) noAppOk = false;
+            }
+            ok(noAppOk, "whole-machine and real-time status tools reject app");
+
+            bool noDaysOk = true;
+            foreach (string statusDaysTool in statusTools) {
+                calls = new Calls();
+                reply = One(Call(statusDaysTool, "{\"days\":2}"), calls.Query);
+                if (calls.Count != 0 || ErrorCode(reply) != -32602) noDaysOk = false;
+            }
+            ok(noDaysOk, "real-time status tools reject days");
+            bool statusRunOk = true;
+            foreach (string statusRunTool in statusTools) {
+                calls = new Calls();
+                reply = One(Call(statusRunTool, "{}"), calls.Query);
+                if (calls.Count != 1 || calls.Tool != statusRunTool || calls.App != "" || calls.Days != 1 ||
+                    ErrorCode(reply) != 0 || Result(reply).ContainsKey("isError")) statusRunOk = false;
+            }
+            ok(statusRunOk, "real-time status tools run without arguments");
+
+            bool consistencyOk = true;
+            foreach (string checkedTool in expected) {
+                bool expectsApp = Array.IndexOf(appTools, checkedTool) >= 0;
+                bool expectsDays = Array.IndexOf(statusTools, checkedTool) < 0;
+                string daysArgs = checkedTool == "get_app_activity" ? "{\"app\":\"demo.exe\",\"days\":2}" : "{\"days\":2}";
+                calls = new Calls();
+                reply = One(Call(checkedTool, daysArgs), calls.Query);
+                if (expectsDays) {
+                    if (calls.Count != 1 || calls.Days != 2 || ErrorCode(reply) != 0 ||
+                        Result(reply).ContainsKey("isError")) consistencyOk = false;
+                } else {
+                    if (calls.Count != 0 || ErrorCode(reply) != -32602) consistencyOk = false;
+                }
+                calls = new Calls();
+                reply = One(Call(checkedTool, "{\"app\":\"demo.exe\"}"), calls.Query);
+                if (expectsApp) {
+                    if (calls.Count != 1 || calls.App != "demo.exe" || ErrorCode(reply) != 0 ||
+                        Result(reply).ContainsKey("isError")) consistencyOk = false;
+                } else {
+                    if (calls.Count != 0 || ErrorCode(reply) != -32602) consistencyOk = false;
+                }
+            }
+            ok(consistencyOk, "schema and runtime accept and reject the same app/days arguments");
 
             string[] missingApps = new string[] {
                 null, "{}", "null", "{\"app\":\"\"}", "{\"app\":\"   \"}", "{\"app\":null}", "{\"app\":42}"
@@ -213,6 +320,14 @@ namespace ChengDun {
                 if (calls.Count != 0 || ErrorCode(reply) != -32602) invalidOk = false;
             }
             ok(invalidOk, "extra, mistyped, and out-of-range arguments are rejected");
+            calls = new Calls();
+            reply = One(Call("get_alerts", "{\"app\":42}"), calls.Query);
+            ok(ErrorCode(reply) == -32602 && calls.Count == 0, "app must be a string on app-capable tools");
+            calls = new Calls();
+            string badAppRaw = Send(Call("get_alerts", "{\"app\":\"" + new string('a', 256) + "SECRET_APP\"}"), calls.Query);
+            ok(ErrorCode(Lines(badAppRaw)[0]) == -32602 && calls.Count == 0 &&
+                badAppRaw.IndexOf("SECRET_APP", StringComparison.Ordinal) < 0,
+                "invalid app value is rejected without echoing it");
 
             calls = new Calls();
             reply = One(Call("delete_everything", "{}"), calls.Query);
@@ -239,6 +354,33 @@ namespace ChengDun {
                 failedRaw.IndexOf("INTERNAL_SECRET_DO_NOT_LEAK", StringComparison.Ordinal) < 0 &&
                 failedRaw.IndexOf("InvalidOperationException", StringComparison.Ordinal) < 0,
                 "query exceptions are sanitized");
+            calls = new Calls();
+            calls.Failure = new IOException("AUDIT_BUSY_SECRET");
+            string busyRaw = Send(Call("list_apps", null), calls.Query);
+            List<IDictionary<string,object>> busyMessages = Lines(busyRaw);
+            IDictionary<string,object> busyResult = Result(busyMessages[0]);
+            string busyText = Text(busyMessages[0]);
+            ok(calls.Count == 1 && busyMessages.Count == 1 && ErrorCode(busyMessages[0]) == 0 &&
+                busyResult["isError"] is bool && (bool)busyResult["isError"] &&
+                busyText.Contains("审计") && busyText.Contains("稍后") &&
+                busyRaw.IndexOf("AUDIT_BUSY_SECRET", StringComparison.Ordinal) < 0 &&
+                busyRaw.IndexOf("IOException", StringComparison.Ordinal) < 0,
+                "audit busy IOException is reported separately without leaking details");
+            calls = new Calls();
+            calls.Failure = new UnauthorizedAccessException("UNAUTHORIZED_SECRET");
+            string unauthorizedRaw = Send(Call("list_apps", null), calls.Query);
+            List<IDictionary<string,object>> unauthorizedMessages = Lines(unauthorizedRaw);
+            IDictionary<string,object> unauthorizedResult = Result(unauthorizedMessages[0]);
+            string unauthorizedText = Text(unauthorizedMessages[0]);
+            ok(calls.Count == 1 && unauthorizedMessages.Count == 1 && ErrorCode(unauthorizedMessages[0]) == 0 &&
+                unauthorizedResult["isError"] is bool && (bool)unauthorizedResult["isError"] &&
+                unauthorizedText.Contains("未授权") && unauthorizedText.Contains("权限") &&
+                unauthorizedRaw.IndexOf("UNAUTHORIZED_SECRET", StringComparison.Ordinal) < 0 &&
+                unauthorizedRaw.IndexOf("UnauthorizedAccessException", StringComparison.Ordinal) < 0,
+                "unauthorized access is reported separately without leaking details");
+            ok(busyText != unauthorizedText &&
+                busyText != "查询不可用。请检查澄盾是否正在运行、已开启本次共享且采样有效。",
+                "audit busy and unauthorized failures have distinct safe messages");
             calls = new Calls();
             calls.Data = null;
             failedRaw = Send(Call("list_apps", null), calls.Query);

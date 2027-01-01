@@ -360,9 +360,9 @@ namespace ChengDun {
                 if(args.Length==1 && args[0]=="--model-probe"){ModelLoopback.Run(Ok);return 0;}
                 if(args.Length==2 && args[0]=="--soak")return Shell.Soak(int.Parse(args[1]));
                 if(args.Length==1 && args[0]=="--loopback"){Loopback();return 0;}
-                if(args.Length==1 && args[0]=="--privacy"){LocalMcpTests.Run(Ok);PrivateModelTests.Run(Ok);PrivacyCatalogTests.Run(Ok);Shell.IntelligenceTests(Ok);return 0;}
+                if(args.Length==1 && args[0]=="--privacy"){LocalMcpTests.Run(Ok);PrivateModelTests.Run(Ok);PrivacyCatalogTests.Run(Ok);Shell.IntelligenceTests(Ok);Shell.Patch071(Ok);Alert071Tests.Run(Ok);return 0;}
                 StageTests.Run(Ok);
-                LocalMcpTests.Run(Ok);PrivateModelTests.Run(Ok);PrivacyCatalogTests.Run(Ok);Shell.IntelligenceTests(Ok);
+                LocalMcpTests.Run(Ok);PrivateModelTests.Run(Ok);PrivacyCatalogTests.Run(Ok);Shell.IntelligenceTests(Ok);Shell.Patch071(Ok);Alert071Tests.Run(Ok);
                 Shell.Patch061(Ok);
                 RecoveryLogTests.Run(Ok);
                 RouteReviewTests.Run(Ok);

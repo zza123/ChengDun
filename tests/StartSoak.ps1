@@ -59,6 +59,8 @@ foreach($item in @(Get-ChildItem -LiteralPath $source -Force)){
     Copy-Item -LiteralPath $item.FullName -Destination $isolated -Recurse -Force
 }
 Copy-Item -LiteralPath $summarySource -Destination (Join-Path $isolated 'SummarizeSoak.ps1') -Force
+$trendScript=Join-Path $isolated 'ReportSoak.ps1'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ReportSoak.ps1') -Destination $trendScript -Force
 $isolatedTests=Join-Path $isolated 'Tests.exe'
 if(!(Test-Path -LiteralPath $isolatedTests -PathType Leaf)){throw 'Isolated Tests.exe copy failed.'}
 
@@ -246,6 +248,10 @@ try{
 
 if($completed){
     if($runDir){
+        try{
+            $trendPath=& $trendScript -Directory $runDir
+            Write-Output ("Trend report: "+$trendPath)
+        }catch{Write-Warning 'Trend report unavailable. Inspect metrics.csv.'}
         $summaryPath=Join-Path $runDir 'summary.txt'
         if(Test-Path -LiteralPath $summaryPath -PathType Leaf){
             try{Get-Content -LiteralPath $summaryPath -Encoding UTF8 | Write-Output}catch{}

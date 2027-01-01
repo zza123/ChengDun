@@ -80,7 +80,7 @@
    </StackPanel>
    <StackPanel DockPanel.Dock="Bottom" Margin="24,0,0,18">
     <TextBlock Name="Account" Foreground="#B3C7D9" FontSize="13"/>
-    <TextBlock Text="个人版   /   0.7.1  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
+    <TextBlock Text="个人版   /   0.8.0  预览" Foreground="#95ACC2" FontSize="12" Margin="0,8,0,0"/>
    </StackPanel>
    <ListBox Name="Nav" Background="Transparent" BorderThickness="0" Margin="12,0" SelectedIndex="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
     <ListBoxItem><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE80F;" Margin="0,3,14,0"/><TextBlock Text="安全概览"/></StackPanel></ListBoxItem>
@@ -203,6 +203,7 @@
     <Border Grid.Row="1" Style="{StaticResource Tile}" Margin="0,14,0,0">
      <ScrollViewer Name="EvidenceScroll" MaxHeight="220" VerticalScrollBarVisibility="Auto">
      <StackPanel><DockPanel>
+      <Button Name="NoticeEvidence" Content="程序证据" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="14,7"/>
       <Button Name="CheckNotice" Content="核验程序签名" Style="{StaticResource Secondary}" DockPanel.Dock="Right" Padding="14,7"/>
       <TextBlock Text="证据与建议" Style="{StaticResource H2}" VerticalAlignment="Center"/>
      </DockPanel>
@@ -481,7 +482,7 @@
       <ScrollViewer MaxHeight="100" VerticalScrollBarVisibility="Auto" Margin="0,4,0,8">
        <TextBlock Name="ProgramDetail" Style="{StaticResource Hint}"/>
       </ScrollViewer>
-      <StackPanel Orientation="Horizontal">
+      <WrapPanel>
        <Button Name="ProgramUrgent" Content="查看优先提醒" Visibility="Collapsed" Margin="0,0,8,0" Padding="13,8"/>
        <Button Name="ProgramAlerts" Content="查看最近提醒" Padding="13,8">
         <Button.Style>
@@ -496,7 +497,8 @@
        </Button>
        <Button Name="ProgramBaseline" Content="联网基线" Style="{StaticResource Secondary}" Margin="8,0,0,0" Padding="13,8"/>
        <Button Name="ProgramInspect" Content="核验程序签名" Style="{StaticResource Secondary}" Margin="8,0,0,0" Padding="13,8"/>
-      </StackPanel>
+       <Button Name="ProgramEvidence" Content="程序证据" Style="{StaticResource Secondary}" Margin="8,0,0,0" Padding="13,8"/>
+      </WrapPanel>
      </StackPanel>
     </Border>
    </Grid>
@@ -614,7 +616,10 @@
         <CheckBox Name="ReadToast" Content="本次会话提醒当天首次读取（按程序和关注目录分别记录）" Margin="0,0,0,8"/>
         <TextBlock Name="DayAdvice" Style="{StaticResource Hint}" Text="解读仅用汇总计数，不发送路径、应用名、地址或文件内容。"/>
         <TextBlock Text="程序画像　·　按本地日期" Style="{StaticResource H2}" Margin="0,14,0,7"/>
-        <ComboBox Name="DayPick" AutomationProperties.Name="日报日期" Width="160" HorizontalAlignment="Left" Padding="6"/>
+        <StackPanel Orientation="Horizontal">
+         <ComboBox Name="DayPick" AutomationProperties.Name="日报日期" Width="160" Padding="6"/>
+         <Button Name="DayEvidence" Content="查看所选程序证据" IsEnabled="False" Margin="10,0" Padding="12,6"/>
+        </StackPanel>
         <DataGrid Name="DayApps" Height="186" Margin="0,8" AutomationProperties.Name="程序统计">
          <DataGrid.Columns>
           <DataGridTextColumn Header="程序" Binding="{Binding App}" Width="*"/>
@@ -672,10 +677,52 @@
          <Button Name="EraseDays" Content="关闭并删除日报" Style="{StaticResource Secondary}"/>
         </WrapPanel>
         <TextBlock Name="ShareState" Style="{StaticResource Hint}"/>
-        <TextBlock Text="独立日报默认仅在内存。持久化后记录程序名、路径编号、匿名目录编号、事件计数和核验版本编号，不含原文件、完整路径或网络地址。关闭共享无法收回客户端已读取的摘要。" Style="{StaticResource Hint}"/>
+        <TextBlock Text="独立日报默认仅在内存。持久化后记录程序名、路径编号、匿名目录和目标编号、事件时间、发送量、协议、缺口和核验版本编号，不含原文件、完整路径或网络地址。关闭共享无法收回客户端已读取的摘要。" Style="{StaticResource Hint}"/>
         <TextBlock Text="近期操作　·　只记录时间和操作类型" Style="{StaticResource H2}" Margin="0,18,0,8"/>
         <WrapPanel><Button Name="ReadAudit" Content="查看记录" Style="{StaticResource Secondary}"/><Button Name="ClearAudit" Content="清空记录" Margin="8,0" Style="{StaticResource Secondary}"/></WrapPanel>
         <TextBlock Name="AuditLog" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
+       </StackPanel>
+      </ScrollViewer>
+     </TabItem>
+     <TabItem Header="程序证据" Name="EvidenceTab">
+      <ScrollViewer Name="ProgramEvidenceScroll" VerticalScrollBarVisibility="Auto">
+       <StackPanel Margin="0,0,10,0">
+        <DockPanel>
+         <ComboBox Name="EvidenceDayPick" AutomationProperties.Name="证据日期" Width="136" Padding="6"/>
+         <Button DockPanel.Dock="Right" Name="ExplainApp" Content="AI 解读统计" Margin="8,0,0,0" Padding="12,6" IsEnabled="False"/>
+         <ComboBox Name="EvidenceAppPick" AutomationProperties.Name="程序及路径编号" Padding="6" Margin="8,0,0,0" DisplayMemberPath="Label" IsSynchronizedWithCurrentItem="False"/>
+        </DockPanel>
+        <Border Background="#164049" Padding="15,11" CornerRadius="9" Margin="0,12,0,0">
+         <StackPanel>
+          <TextBlock Name="EvidenceHeadline" TextWrapping="Wrap" Foreground="#AEF3E4" FontSize="17" FontWeight="Bold"/>
+          <TextBlock Name="EvidenceMetrics" Foreground="White" TextWrapping="Wrap" Margin="0,5,0,0" LineHeight="22"/>
+         </StackPanel>
+        </Border>
+        <TextBlock Name="EvidenceReview" Style="{StaticResource Hint}" Margin="0,6,0,0"/>
+        <TextBlock Name="AppInterpretation" Style="{StaticResource Hint}" Foreground="#10675E"/>
+        <DockPanel Margin="0,11,0,6">
+         <Button Name="EvidenceNotice" Content="查看原提醒" DockPanel.Dock="Right" IsEnabled="False" Style="{StaticResource Secondary}" Padding="11,5"/>
+         <TextBlock Text="发送记录　·　内容未知" Style="{StaticResource H2}" VerticalAlignment="Center"/>
+        </DockPanel>
+        <DataGrid Name="EvidenceGrid" IsSynchronizedWithCurrentItem="False" AutomationProperties.Name="发送提醒明细" MaxHeight="194" CanUserSortColumns="False">
+         <DataGrid.Columns>
+          <DataGridTextColumn Header="读取时间" Binding="{Binding Read}" Width="85"/>
+          <DataGridTextColumn Header="发送批次" Binding="{Binding Sent}" Width="85"/>
+          <DataGridTextColumn Header="间隔" Binding="{Binding Delay}" Width="78"/>
+          <DataGridTextColumn Header="观测量" Binding="{Binding Volume}" Width="93"/>
+          <DataGridTextColumn Header="协议" Binding="{Binding Protocol}" Width="64"/>
+          <DataGridTextColumn Header="目标" Binding="{Binding Destination}" Width="*"/>
+         </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Name="TransferDetail" TextWrapping="Wrap" LineHeight="23" Margin="0,7,0,0"/>
+        <TextBlock Text="时间关联不能证明文件上传。未解密报文，内容未知。每行是触发时的累计发送量，窗口可能重叠，请勿相加。" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+        <TextBlock Text="整机监测范围与缺口" Style="{StaticResource H2}" Margin="0,13,0,4"/>
+        <TextBlock Name="EvidenceCoverage" TextWrapping="Wrap" LineHeight="22"/>
+        <TextBlock Name="EvidenceGaps" Style="{StaticResource Hint}" Foreground="#92521A"/>
+        <TextBlock Text="关注目录读取　·　按接收时间统计批次" Style="{StaticResource H2}" Margin="0,13,0,4"/>
+        <TextBlock Name="EvidenceFolders" Style="{StaticResource Hint}"/>
+        <TextBlock Text="程序事件　·　按接收时间倒序" Style="{StaticResource H2}" Margin="0,14,0,4"/>
+        <TextBlock Name="EvidenceLog" Style="{StaticResource Hint}"/>
        </StackPanel>
       </ScrollViewer>
      </TabItem>

@@ -91,7 +91,7 @@ namespace ChengDun {
         }
         async void RunJob(string title,Func<CancellationToken,Task> work) {
             if(currentJob!=null){Job("已有任务运行，请等待或取消。");return;}
-            string[] buttons={"SaveModel","GetModels","TryModel","TestVision","EraseModel","Classify","PickCatalog","ClearCatalog","Correct","ExplainDay","ModelId","ModelUrl","ModelKey","ModelEdge","ModelTimeout","AutoExplain","EraseDays","FolderAi"};
+            string[] buttons={"SaveModel","GetModels","TryModel","TestVision","EraseModel","Classify","PickCatalog","ClearCatalog","Correct","ExplainApp","ExplainDay","ModelId","ModelUrl","ModelKey","ModelEdge","ModelTimeout","AutoExplain","EraseDays","FolderAi"};
             currentJob=new CancellationTokenSource();
             foreach(var name in buttons)Get<Control>(name).IsEnabled=false;
             Enable("StopJob",true);Enable("Rescan",false);Job(title+"…");

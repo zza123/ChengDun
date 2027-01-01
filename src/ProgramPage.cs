@@ -77,6 +77,7 @@ namespace ChengDun {
             var item=SelectedProgram;
             if(item!=null)programSelectionLost=false;
             Get<TextBox>("ProgramPath").Text=item!=null?item.Path:programRows.Count==0?"暂无匹配的程序":"请选择程序";
+            Enable("ProgramEvidence",item!=null);
             Enable("ProgramBaseline",item!=null && item.Endpoints>0);
             Enable("ProgramInspect",item!=null && !inspecting && Signature.ProgramFile(item.Path));
             Enable("ProgramAlerts",item!=null && item.Alerts>0);

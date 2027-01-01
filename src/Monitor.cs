@@ -105,6 +105,14 @@ namespace ChengDun {
         }
     }
 
+    internal sealed class TransferFact {
+        internal DateTime ReadUtc, SentUtc;
+        internal long Bytes;
+        internal int Number, Port;
+        internal string Address, Transport, Category;
+        internal bool? Fresh;
+    }
+
     public class Notice {
         public DateTime When {get;set;}
         public string Level {get;set;}
@@ -117,6 +125,7 @@ namespace ChengDun {
                 "\n程序路径　"+(string.IsNullOrEmpty(ProgramPath)?"未取得":ProgramPath);}
         }
         internal string TransferSummary;
+        internal TransferFact Transfer;
         public string Evidence {get;set;}
         public string Advice {get;set;}
         public string Clock { get { return When.ToLocalTime().ToString("HH:mm:ss"); } }
@@ -208,7 +217,14 @@ namespace ChengDun {
             foreach(var b in parts) if(b.At>=from && b.At<=through) total+=b.Bytes;
             return total;
         }
-        void Add(Peer p,DateTime now,string level,string title,string text,string advice,int delay=300,string summary=null,bool perPeer=false) {
+        static TransferFact BuildTransfer(Peer p,Signal s,Signal r,long bytes,Destination dest,bool fresh) {
+            return new TransferFact {
+                ReadUtc=r==null?default(DateTime):r.At,SentUtc=s.At,Bytes=bytes,
+                Number=dest==null?0:dest.Number,Port=p.Port,Address=p.Address,Transport=p.Transport,
+                Category=r==null?null:r.Category,Fresh=dest==null?(bool?)null:fresh
+            };
+        }
+        void Add(Peer p,DateTime now,string level,string title,string text,string advice,int delay=300,string summary=null,bool perPeer=false,TransferFact transfer=null) {
             string key=perPeer?App(p)+"|"+title+"|"+p.Transport+"|"+p.Address+"|"+p.Port:App(p)+"|"+title+"|"+level;
             DateTime prior;
             if(quiet.TryGetValue(key,out prior) && (now-prior).TotalSeconds<delay) return;
@@ -219,7 +235,7 @@ namespace ChengDun {
                 if(domain!=null) text+=" 同进程 DNS 线索为 "+domain+"，共享地址不能确定实际网站。";
             }
             notes.Insert(0,new Notice {When=now,Level=level,Title=title,Program=p.Program+"  ·  PID "+p.Pid,
-                ProgramPath=p.Location,Started=p.Start,Evidence=text,Advice=advice,TransferSummary=summary});
+                ProgramPath=p.Location,Started=p.Start,Evidence=text,Advice=advice,TransferSummary=summary,Transfer=transfer});
             if(notes.Count>200) notes.RemoveAt(notes.Count-1);
         }
         public void Tick(DateTime now,List<Peer> peers,IEnumerable<Signal> input,Dictionary<int,Peer> identities,Dictionary<string,int> folderReads=null) {
@@ -325,13 +341,15 @@ namespace ChengDun {
                         "核对是否在登录、备份或同步。时间关联不能证明发出了该文件，未读取报文内容。",
                         summary:(r.Category=="指定目录"?"关注目录":"其他敏感路径")+"读取后 "+(int)(s.At-r.At).TotalSeconds+
                             " 秒内观测到发送 "+after+" 字节，"+(dest==null?"历史不足":fresh?"新见地址":"已见地址")+
-                            "，目标编号 "+(dest==null?"未记录":dest.Number.ToString())+"，内容未知",perPeer:true);
+                            "，目标编号 "+(dest==null?"未记录":dest.Number.ToString())+"，内容未知",perPeer:true,
+                        transfer:BuildTransfer(p,s,r,after,dest,fresh));
                 }
                 long sum=fresh?Total(f,from,s.At):0;
                 if(sum>=Burst) Add(p,s.At,"关注","短时向新地址大量发送",
                     "首次观察到此程序与该地址通信后 60 秒内，向 "+p.Target+" 发送约 "+Peer.Format(sum)+"。",
                     "检查是否正在上传文件、开会或同步云盘。新地址不代表恶意地址。",
-                    summary:"目标编号 "+(dest==null?"未记录":dest.Number.ToString())+" 首次观察后 60 秒内观测到发送 "+sum+" 字节，内容未知",perPeer:true);
+                    summary:"目标编号 "+(dest==null?"未记录":dest.Number.ToString())+" 首次观察后 60 秒内观测到发送 "+sum+" 字节，内容未知",perPeer:true,
+                    transfer:BuildTransfer(p,s,null,sum,dest,fresh));
             }
         }
     }

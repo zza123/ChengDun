@@ -120,12 +120,7 @@ namespace ChengDun {
                         if(e.ProcessID<=4 || e.IoSize<=0) return;
                         var tag=Detector.Classify(e.FileName,Folder);
                         if(tag==null) return;
-                        var when=e.TimeStamp.ToUniversalTime();
-                        var key="R|"+e.ProcessID+"|"+when.Ticks/TimeSpan.TicksPerSecond;
-                        lock(gate) {
-                            if(pending.Count>=8192){Interlocked.Increment(ref skipped);return;}
-                            if(!pending.ContainsKey(key)) pending.Add(key,new Signal{At=when,Pid=e.ProcessID,Category=tag});
-                        }
+                        RecordRead(e.ProcessID,tag,e.TimeStamp.ToUniversalTime());
                     };
                     if(stopping || stopRequested) return;
                     status="增强模式 · ETW 已启动";
@@ -139,6 +134,19 @@ namespace ChengDun {
                 if(!stopRequested) Interlocked.Increment(ref failures);
             }
             finally {Ready=false;if(stopRequested) status="基础模式";lock(gate) session=null;}
+        }
+        internal void RecordRead(int pid,string tag,DateTime when) {
+            // Independent categories must not obscure a watched-folder read in the same second.
+            var key="R|"+pid+"|"+tag+"|"+when.Ticks/TimeSpan.TicksPerSecond;
+            lock(gate) {
+                Signal prior;
+                if(pending.TryGetValue(key,out prior)){
+                    if(when<prior.At)prior.At=when;
+                    return;
+                }
+                if(pending.Count>=8192){Interlocked.Increment(ref skipped);return;}
+                pending.Add(key,new Signal{At=when,Pid=pid,Category=tag});
+            }
         }
         void Send(DateTime at,int pid,string transport,IPAddress ip,int port,int size) {
 #if TEST

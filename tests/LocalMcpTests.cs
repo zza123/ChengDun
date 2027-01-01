@@ -100,8 +100,8 @@ namespace ChengDun {
                 IDictionary<string,object> info = result["serverInfo"] as IDictionary<string,object>;
                 ok((string)result["protocolVersion"] == version && (string)message["id"] == "init" &&
                     capabilities != null && capabilities.ContainsKey("tools") && info != null &&
-                    !string.IsNullOrEmpty(info["name"] as string) && (string)info["version"] == "0.7.1",
-                    "initialize negotiates " + version + " and reports version 0.7.1");
+                    !string.IsNullOrEmpty(info["name"] as string) && (string)info["version"] == "0.8.0",
+                    "initialize negotiates " + version + " and reports version 0.8.0");
             }
             IDictionary<string,object> fallback = Result(One(
                 "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2099-01-01\"}}\n", null));
@@ -135,23 +135,27 @@ namespace ChengDun {
                 "get_daily_report", "get_startup_changes", "get_system_health",
                 "get_dns_status", "get_firewall_status", "get_monitoring_gaps",
                 "list_apps", "compare_app_versions", "get_privacy_access",
-                "get_app_profile", "get_network_summary", "get_event_evidence", "get_protection_status"
+                "get_app_profile", "get_network_summary", "get_event_evidence", "get_protection_status",
+                "get_app_evidence"
             };
             string[] appTools = new string[] {
-                "get_app_activity", "list_apps", "get_app_profile", "get_event_evidence",
+                "get_app_activity", "get_app_evidence", "list_apps", "get_app_profile", "get_event_evidence",
                 "get_alerts", "get_privacy_access", "get_network_changes",
                 "get_startup_changes", "compare_app_versions"
             };
+            string[] requiredAppTools = new string[] { "get_app_activity", "get_app_evidence" };
             string[] statusTools = new string[] {
                 "get_monitoring_status", "get_system_health", "get_dns_status",
                 "get_firewall_status", "get_privacy_summary", "get_protection_status"
             };
-            ok(tools != null && tools.Count == expected.Length, "tools/list exposes exactly 19 tools");
+            ok(tools != null && tools.Count == expected.Length && expected.Length == 20, "tools/list exposes exactly 20 tools");
             List<string> actual = new List<string>();
             bool schemasOk = true;
             bool appRuleOk = true;
             bool daysRuleOk = true;
             bool supportsAppOk = true;
+            bool evidenceDescriptionOk = false;
+            bool evidenceAnnotationsOk = false;
             if (tools != null) {
                 for (int i = 0; i < tools.Count; i++) {
                     IDictionary<string,object> tool = tools[i] as IDictionary<string,object>;
@@ -159,6 +163,7 @@ namespace ChengDun {
                     string name = tool["name"] as string;
                     actual.Add(name);
                     bool expectsApp = Array.IndexOf(appTools, name) >= 0;
+                    bool expectsRequiredApp = Array.IndexOf(requiredAppTools, name) >= 0;
                     bool expectsDays = Array.IndexOf(statusTools, name) < 0;
                     if (LocalMcp.SupportsApp(name) != expectsApp) supportsAppOk = false;
                     IDictionary<string,object> schema = tool["inputSchema"] as IDictionary<string,object>;
@@ -180,7 +185,7 @@ namespace ChengDun {
                         : daysSchema == null;
                     IList required = schema.ContainsKey("required") ? schema["required"] as IList : null;
                     bool requiredOk;
-                    if (name == "get_app_activity") {
+                    if (expectsRequiredApp) {
                         requiredOk = required != null && required.Count == 1 && (string)required[0] == "app";
                     } else {
                         requiredOk = required == null;
@@ -188,6 +193,20 @@ namespace ChengDun {
                     string description = tool["description"] as string;
                     bool descriptionOk = !string.IsNullOrEmpty(description) &&
                         description.IndexOf("truncated", StringComparison.Ordinal) >= 0;
+                    if (name == "get_app_evidence") {
+                        evidenceDescriptionOk = description != null &&
+                            description.IndexOf("per-day application evidence", StringComparison.Ordinal) >= 0 &&
+                            description.IndexOf("correlations between read and send times", StringComparison.Ordinal) >= 0 &&
+                            description.IndexOf("anonymous targets", StringComparison.Ordinal) >= 0 &&
+                            description.IndexOf("whole-machine gaps", StringComparison.Ordinal) >= 0 &&
+                            description.IndexOf("Content is unknown", StringComparison.Ordinal) >= 0 &&
+                            description.IndexOf("application Id", StringComparison.Ordinal) >= 0;
+                        IDictionary<string,object> annotations = tool["annotations"] as IDictionary<string,object>;
+                        evidenceAnnotationsOk = annotations != null &&
+                            annotations.ContainsKey("readOnlyHint") && annotations["readOnlyHint"] is bool && (bool)annotations["readOnlyHint"] &&
+                            annotations.ContainsKey("destructiveHint") && annotations["destructiveHint"] is bool && !(bool)annotations["destructiveHint"] &&
+                            annotations.ContainsKey("openWorldHint") && annotations["openWorldHint"] is bool && !(bool)annotations["openWorldHint"];
+                    }
                     if (!(properties.Count == expectedCount && appShapeOk && daysShapeOk && requiredOk &&
                         additional && descriptionOk && (string)schema["type"] == "object")) schemasOk = false;
                     if (!appShapeOk || !requiredOk) appRuleOk = false;
@@ -196,8 +215,10 @@ namespace ChengDun {
             }
             ok(string.Join(",", actual.ToArray()) == string.Join(",", expected), "tools/list tool names and order");
             ok(schemasOk, "tool schemas expose only supported app/days properties and document the truncated flag");
-            ok(appRuleOk, "app is exposed and required only for supported tools");
+            ok(appRuleOk, "app is exposed only for supported tools and required for get_app_activity and get_app_evidence");
             ok(daysRuleOk, "real-time status tools omit days while history tools expose it");
+            ok(evidenceDescriptionOk, "get_app_evidence documents daily evidence, read/send timing, anonymous targets, whole-machine gaps, unknown content and application Id");
+            ok(evidenceAnnotationsOk, "get_app_evidence is annotated read-only, non-destructive and closed-world");
             ok(supportsAppOk && !LocalMcp.SupportsApp(null) && !LocalMcp.SupportsApp("") &&
                 !LocalMcp.SupportsApp("delete_everything") && !LocalMcp.SupportsApp("GET_ALERTS"),
                 "SupportsApp matches the app-capable tool set");
@@ -211,6 +232,12 @@ namespace ChengDun {
             reply = One(Call("get_app_activity", "{\"app\":\"微信.exe\",\"days\":7}"), calls.Query);
             ok(calls.Count == 1 && calls.Tool == "get_app_activity" && calls.App == "微信.exe" && calls.Days == 7 &&
                 Text(reply) == calls.Data, "tools/call forwards utf8 app and days");
+            calls = new Calls();
+            calls.Data = "{\"Id\":\"app-01\",\"Daily\":[]}";
+            reply = One(Call("get_app_evidence", "{\"app\":\"微信.exe\",\"days\":7}"), calls.Query);
+            ok(calls.Count == 1 && calls.Tool == "get_app_evidence" && calls.App == "微信.exe" && calls.Days == 7 &&
+                Text(reply) == calls.Data && !Result(reply).ContainsKey("isError"),
+                "get_app_evidence forwards utf8 app and days and returns query data unchanged");
             calls = new Calls();
             reply = One(Call("compare_app_versions", "{\"app\":\"demo.exe\"}"), calls.Query);
             ok(calls.Count == 1 && calls.Tool == "compare_app_versions" && calls.App == "demo.exe" && calls.Days == 1,
@@ -233,7 +260,7 @@ namespace ChengDun {
             ok(appForwardOk, "every app-capable tool forwards app and defaults days");
             bool appDefaultOk = true;
             foreach (string appDefaultTool in appTools) {
-                if (appDefaultTool == "get_app_activity") continue;
+                if (Array.IndexOf(requiredAppTools, appDefaultTool) >= 0) continue;
                 calls = new Calls();
                 reply = One(Call(appDefaultTool, null), calls.Query);
                 if (calls.Count != 1 || calls.Tool != appDefaultTool || calls.App != "" || calls.Days != 1 ||
@@ -277,7 +304,7 @@ namespace ChengDun {
             foreach (string checkedTool in expected) {
                 bool expectsApp = Array.IndexOf(appTools, checkedTool) >= 0;
                 bool expectsDays = Array.IndexOf(statusTools, checkedTool) < 0;
-                string daysArgs = checkedTool == "get_app_activity" ? "{\"app\":\"demo.exe\",\"days\":2}" : "{\"days\":2}";
+                string daysArgs = Array.IndexOf(requiredAppTools, checkedTool) >= 0 ? "{\"app\":\"demo.exe\",\"days\":2}" : "{\"days\":2}";
                 calls = new Calls();
                 reply = One(Call(checkedTool, daysArgs), calls.Query);
                 if (expectsDays) {
@@ -301,12 +328,29 @@ namespace ChengDun {
                 null, "{}", "null", "{\"app\":\"\"}", "{\"app\":\"   \"}", "{\"app\":null}", "{\"app\":42}"
             };
             bool missingOk = true;
-            foreach (string missing in missingApps) {
-                calls = new Calls();
-                reply = One(Call("get_app_activity", missing), calls.Query);
-                if (calls.Count != 0 || ErrorCode(reply) != -32602) missingOk = false;
+            foreach (string requiredAppTool in requiredAppTools) {
+                foreach (string missing in missingApps) {
+                    calls = new Calls();
+                    reply = One(Call(requiredAppTool, missing), calls.Query);
+                    if (calls.Count != 0 || ErrorCode(reply) != -32602) missingOk = false;
+                }
             }
-            ok(missingOk, "get_app_activity requires a non-empty string app");
+            ok(missingOk, "get_app_activity and get_app_evidence require a non-empty string app");
+
+            string[] invalidEvidenceArgs = new string[] {
+                "{\"app\":\"demo.exe\",\"days\":2,\"extra\":1}", "{\"app\":42,\"days\":2}",
+                "{\"app\":\"demo.exe\",\"days\":\"1\"}", "{\"app\":\"demo.exe\",\"days\":0}",
+                "{\"app\":\"demo.exe\",\"days\":8}", "{\"app\":\"demo.exe\",\"days\":1.5}",
+                "{\"app\":\"demo.exe\",\"days\":true}", "{\"app\":\"demo.exe\",\"days\":null}",
+                "[]", "\"x\""
+            };
+            bool invalidEvidenceOk = true;
+            foreach (string invalid in invalidEvidenceArgs) {
+                calls = new Calls();
+                reply = One(Call("get_app_evidence", invalid), calls.Query);
+                if (calls.Count != 0 || ErrorCode(reply) != -32602) invalidEvidenceOk = false;
+            }
+            ok(invalidEvidenceOk, "get_app_evidence rejects extra, mistyped and out-of-range arguments");
 
             string[] invalidArgs = new string[] {
                 "{\"app\":\"demo.exe\",\"days\":2,\"extra\":1}", "{\"app\":42}",

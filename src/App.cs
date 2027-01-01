@@ -15,8 +15,8 @@ using System.Text;
 using Microsoft.Win32;
 
 [assembly:AssemblyTitle("澄盾 · 个人安全中心")]
-[assembly:AssemblyVersion("0.7.1.0")]
-[assembly:AssemblyFileVersion("0.7.1.0")]
+[assembly:AssemblyVersion("0.8.0.0")]
+[assembly:AssemblyFileVersion("0.8.0.0")]
 namespace ChengDun {
     public static class Entry {
         [STAThread] public static int Main(string[] args) {
@@ -174,7 +174,7 @@ namespace ChengDun {
             if(args.Mode==PowerModes.Resume) Interlocked.Exchange(ref resumeTicks,DateTime.UtcNow.Ticks);
         }
         internal void ShowCoverage(string details,bool gaps) {
-            if(gaps && details!=gapSummary)CountGap();
+            if(gaps && details!=gapSummary)CountGap(details==coverage.Details?coverage.Latest:null);
             if(gaps && details!=gapSummary) Record("监测","监测存在缺口",details.Split('\n')[0]);
             gapSummary=gaps?details:"";
             Set("CoverageDetail",details);
@@ -339,6 +339,7 @@ namespace ChengDun {
         bool firstAlerts=true;
         void Detail(){
             var n=Get<DataGrid>("Events").SelectedItem as Notice;
+            Enable("NoticeEvidence",n!=null && !string.IsNullOrWhiteSpace(n.ProgramPath));
             Enable("CheckNotice",!inspecting && n!=null && Signature.ProgramFile(n.ProgramPath));
             Set("ProgramIdentity",n==null?"":n.Identity);
             Get<TextBlock>("ProgramIdentity").Visibility=n==null?Visibility.Collapsed:Visibility.Visible;

@@ -148,6 +148,14 @@ namespace ChengDun {
                     image.Clear();
                 }
                 ok(fits,"12 offscreen views rendered at "+dpi+" DPI");
+                var tabs=Get<TabControl>("PrivacyTabs");tabs.SelectedItem=Get<TabItem>("EvidenceTab");
+                root.UpdateLayout();
+                var evidenceImage=new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(w*dpi/96.0),
+                    (int)Math.Ceiling(h*dpi/96.0),dpi,dpi,System.Windows.Media.PixelFormats.Pbgra32);
+                evidenceImage.Render(root);evidenceImage.Clear();
+                ok(Get<ComboBox>("EvidenceAppPick").ActualWidth>120 && Get<Button>("ExplainApp").ActualWidth>80 &&
+                    Get<ScrollViewer>("ProgramEvidenceScroll").ViewportHeight>160,"080 compact evidence selectors at "+dpi+" DPI");
+                tabs.SelectedIndex=0;
             }
             Visit(10);var settings=Get<ScrollViewer>("Settings");
             settings.ScrollToVerticalOffset(417);Example("recovery060",1120,720);

@@ -21,7 +21,7 @@ namespace ChengDun {
             Click("ReviewPending",PendingAlerts);
             Click("ToggleMcp",ToggleShare);
             Click("KeepDays",()=>{
-                if(!Confirm("保留最近七天","在本机加密保留最近七个本地日的程序名、路径编号、核验版本编号、统计和事件摘要。与时间线分开管理。"))return;
+                if(!Confirm("保留最近七天","在本机加密保留最近七个本地日的程序名、路径编号、核验版本编号、统计、脱敏发送记录和监测缺口。与时间线分开管理。"))return;
                 try {PersistDays();retain=true;RefreshIntelligence();}catch{Job("日报保存失败。请检查磁盘和权限。");}
             });
             Click("EraseDays",()=>{
@@ -29,7 +29,9 @@ namespace ChengDun {
                 try{
                     share=false;retain=false;
                     insightFiles.Delete("mcp-live");insightFiles.Delete("days");
-                    insights.Days.Clear();insights.SampleUtc=null;insights.ShareId=null;
+                    insights.Days.Clear();insights.SampleUtc=null;insights.ShareId=null;evidenceId=null;
+                    Get<ComboBox>("EvidenceDayPick").IsDropDownOpen=false;
+                    Get<ComboBox>("EvidenceAppPick").IsDropDownOpen=false;
                     wantExplanation=false;RefreshIntelligence();Job("独立日报已删除。隐私地图与体检摘要仍保留。");
                 }catch{Job("删除失败。请检查文件占用或权限。");}
             });
@@ -44,7 +46,7 @@ namespace ChengDun {
             });
             Get<ComboBox>("DayPick").SelectionChanged+=(s,e)=>DisplayDay();
             Get<DataGrid>("DayApps").SelectionChanged+=(s,e)=>AppFacts();
-            BindModel();BindCatalog();
+            BindModel();BindCatalog();BindEvidence();
             RefreshIntelligence();
         }
         void StartIntelligence(){
@@ -57,7 +59,8 @@ namespace ChengDun {
                 if(saved!=null){
                     var data=new Insights{Days=saved};data.Day(DateTime.Now);
                     insights=data;retain=true;
-                    if(insights.Day(DateTime.Today).Samples>0)CountGap();
+                    if(insights.Day(DateTime.Today).Samples>0)CountGap(new GapRecord{
+                        Recorded=EvidenceTime.Local(DateTime.UtcNow),Reason="本日重新启动监测，期间未连续采样"});
                 }
             }catch{Job("独立日报或模型配置未载入。请检查其他实例、权限或文件状态。");}
             RefreshIntelligence();
@@ -134,15 +137,18 @@ namespace ChengDun {
                 p.Alerts++;if(n.Level=="优先核实")p.Urgent++;
                 if(n.Title=="敏感路径读取后外发")p.Related++;
             }
+            if(p!=null && n.Transfer!=null)SaveTransfer(d,p,n);
             var detail=n.TransferSummary??n.Title;
             d.AddEvidence(p,n.Level+" · "+detail);
             d.Event(n.Level+"　"+(p==null?"未归属":p.App)+"　"+detail);
         }
-        void CountGap() {
+        void CountGap(GapRecord record=null) {
             var d=insights.Day(DateTime.Now);d.Gaps++;
             if(d.GapTimes.Count>=60){d.GapTimes.RemoveAt(0);d.Limited=true;}
             d.GapTimes.Add(DateTime.Now.ToString("HH:mm:ss"));
-            d.Event("监测存在缺口，请查看监测设置。");
+            if(d.GapRecords.Count>=60){d.GapRecords.RemoveAt(0);d.Limited=true;}
+            d.GapRecords.Add(record??new GapRecord{Recorded=EvidenceTime.Local(DateTime.UtcNow),Reason="监测中断或采样不完整"});
+            d.Event("监测存在缺口，请查看程序证据。");
         }
         void PersistDays(){insights.Day(DateTime.Today);insightFiles.Write("days",insights.Days);}
         void Publish(){
@@ -157,7 +163,7 @@ namespace ChengDun {
             try {
                 if(share){share=false;insightFiles.Delete("mcp-live");insightFiles.Audit("MCP-off");}
                 else {
-                    if(!Confirm("本次会话允许智能体查询","允许同一 Windows 账户下的本地客户端读取程序名、区分路径的编号、版本变化、隐私分类统计和安全日报。客户端可能把摘要交给外部模型。不能读取文件原文或控制系统。仅连接你信任的客户端。"))return;
+                    if(!Confirm("本次会话允许智能体查询","允许同一 Windows 账户下的本地客户端读取程序名、区分路径的编号、版本变化、隐私分类统计、脱敏发送记录、监测缺口和安全日报。客户端可能把摘要交给外部模型。不能读取文件原文或控制系统。仅连接你信任的客户端。"))return;
                     insightFiles.Audit("MCP-on");insights.ShareId=Guid.NewGuid().ToString("N");Publish();share=true;
                 }
             }catch{share=false;Job("共享状态写入失败。旧快照最多保留 45 秒的可查询时间。");}
@@ -203,6 +209,7 @@ namespace ChengDun {
                 picker.ItemsSource=dates;picker.SelectedIndex=0;
             }
             DisplayDay();
+            if(Get<TabItem>("EvidenceTab").IsSelected || today.Samples==0)RefreshEvidence();
             Enable("ToggleMcp",dayLock!=null);
             Enable("SaveModel",dayLock!=null && currentJob==null);
             Enable("EraseModel",dayLock!=null && currentJob==null);
@@ -238,6 +245,7 @@ namespace ChengDun {
         }
         void AppFacts(){
             var p=Get<DataGrid>("DayApps").SelectedItem as ProgramDay;
+            Enable("DayEvidence",p!=null);
             Set("AppFacts",p==null?"选择程序查看路径编号与核验变化。":(p.ExactName?"":"旧版程序名可能简化　")+"路径编号 "+p.Id+"　启动项变化 "+p.Startup+" 次　"+
                 (p.Version==null?"未核验版本":(p.Changed?"版本发生变化 "+p.Previous+" → ":"版本编号 ")+p.Version+(p.Verified==true?"　签名通过":"　签名未确认"))+(p.Folders==null?"":"\n"+string.Join("　",p.Folders.Select(f=>"目录 "+f.Folder+" "+f.First+"–"+f.Last+" 共 "+f.Reads+" 批"))));
         }

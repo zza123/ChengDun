@@ -15,10 +15,18 @@ namespace ChengDun {
         int session,skipped,failures,lost,discarded;
         bool limited;
         readonly Queue<string> gaps=new Queue<string>();
+        internal GapRecord Latest {get;private set;}
+        internal string TargetGroup=NewGroup();
+        static string NewGroup(){return Guid.NewGuid().ToString("N").Substring(0,12);}
         public bool HasGaps {get {return gaps.Count!=0;}}
         public string Details {get {return !HasGaps?"本次会话尚未记录到中断。短连接和未能归属的事件仍可能遗漏。":
             string.Join("\n",gaps.Reverse());}}
         public void Report(DateTime now,string reason) {
+            // Only fixed diagnostics and counts from this sampler can enter a shared report.
+            AddGap(now,reason,"本轮监测未完成",null);
+        }
+        void AddGap(DateTime now,string reason,string safeReason,int? interval) {
+            Latest=new GapRecord{Recorded=EvidenceTime.Local(now),Reason=safeReason,IntervalSeconds=interval};
             if(gaps.Count==3) gaps.Dequeue();
             gaps.Enqueue(now.ToLocalTime().ToString("HH:mm:ss")+"　"+reason);
         }
@@ -27,6 +35,9 @@ namespace ChengDun {
             var issues=new List<string>();
             bool backwards=previous!=default(DateTime) && now<previous;
             bool resumedNow=resumed!=default(DateTime);
+            if(backwards)TargetGroup=NewGroup();
+            int? interval=backwards || previous==default(DateTime) ? (int?)null :
+                (int)Math.Min(int.MaxValue,Math.Round((now-previous).TotalSeconds));
             if(resumedNow) issues.Add("系统从休眠或睡眠恢复，已重新统计");
             if(backwards) issues.Add("系统时间回退，已重新统计");
             else if(!resumedNow && previous!=default(DateTime) && (now-previous).TotalSeconds>6)
@@ -50,7 +61,10 @@ namespace ChengDun {
             discarded=detector.Discarded;
             if(detector.Limited && !limited) issues.Add("监测记录达到容量上限");
             limited=detector.Limited;
-            if(issues.Count>0) Report(now,string.Join("，",issues));
+            if(issues.Count>0){
+                string reason=string.Join("，",issues);
+                AddGap(now,reason,reason,interval);
+            }
         }
     }
 }

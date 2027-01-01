@@ -69,7 +69,8 @@ namespace ChengDun {
                     }
                     shell.CountActivity(peers,new Dictionary<string,int>());
                     if(page==11){
-                        shell.Get<TabControl>("PrivacyTabs").SelectedIndex=(ticks/2)%4;
+                        var tabs=shell.Get<TabControl>("PrivacyTabs");
+                        tabs.SelectedIndex=(ticks/2)%tabs.Items.Count;
                         shell.RefreshIntelligence();
                     }
                     shell.Display(peers,new Notice[0]);
@@ -132,6 +133,7 @@ namespace ChengDun {
                 case 4:scroll=shell.Get<ScrollViewer>("LaunchScroll");break;
                 case 5:scroll=shell.Get<ScrollViewer>("SignaturePage");break;
                 case 10:scroll=shell.Get<ScrollViewer>("Settings");break;
+                case 11:if(shell.Get<TabItem>("EvidenceTab").IsSelected)scroll=shell.Get<ScrollViewer>("ProgramEvidenceScroll");break;
                 default:return;
             }
             if(scroll==null)return;

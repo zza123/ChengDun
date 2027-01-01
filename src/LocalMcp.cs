@@ -145,7 +145,7 @@ namespace ChengDun {
             capabilities["tools"] = toolsCapability;
             Dictionary<string,object> serverInfo = new Dictionary<string,object>();
             serverInfo["name"] = "ChengDun";
-            serverInfo["version"] = "0.7.1";
+            serverInfo["version"] = "0.8.0";
             Dictionary<string,object> result = new Dictionary<string,object>();
             result["protocolVersion"] = negotiated;
             result["capabilities"] = capabilities;
@@ -187,7 +187,8 @@ namespace ChengDun {
                 "get_daily_report", "get_startup_changes", "get_system_health",
                 "get_dns_status", "get_firewall_status", "get_monitoring_gaps",
                 "list_apps", "compare_app_versions", "get_privacy_access",
-                "get_app_profile", "get_network_summary", "get_event_evidence", "get_protection_status"
+                "get_app_profile", "get_network_summary", "get_event_evidence", "get_protection_status",
+                "get_app_evidence"
             };
             string[] descriptions = new string[] {
                 "Get an overall security summary.", "Get the current monitoring status.",
@@ -199,7 +200,8 @@ namespace ChengDun {
                 "Get monitoring coverage gaps.", "List known applications.",
                 "Compare application versions.", "Get recent privacy access activity.",
                 "Application baseline by executable name or Id.", "Daily public network observations.",
-                "Time and kind of recent observed events, optionally filtered by app.", "Check monitoring capabilities and active mode."
+                "Time and kind of recent observed events, optionally filtered by app.", "Check monitoring capabilities and active mode.",
+                "Get daily evidence for an application. Requires app. Reports per-day application evidence, correlations between read and send times, anonymous targets and whole-machine gaps. Content is unknown; results are distinguished by application Id."
             };
             List<object> tools = new List<object>();
             for (int i = 0; i < names.Length; i++) {
@@ -220,7 +222,7 @@ namespace ChengDun {
                 schema["additionalProperties"] = false;
                 if (SupportsApp(names[i])) {
                     properties["app"] = appSchema;
-                    if (names[i] == "get_app_activity") schema["required"] = new string[] { "app" };
+                    if (names[i] == "get_app_activity" || names[i] == "get_app_evidence") schema["required"] = new string[] { "app" };
                 }
                 if (SupportsDays(names[i])) properties["days"] = daysSchema;
                 Dictionary<string,object> tool = new Dictionary<string,object>();
@@ -273,7 +275,7 @@ namespace ChengDun {
                     if (!TryDays(daysValue, out days)) return ErrorJson(id, -32602, "Invalid params");
                 }
             }
-            if (name == "get_app_activity" && app.Trim().Length == 0)
+            if ((name == "get_app_activity" || name == "get_app_evidence") && app.Trim().Length == 0)
                 return ErrorJson(id, -32602, "Missing required argument: app");
             if(app.Length>255 || app.IndexOfAny(new[]{(char)0,(char)10,(char)13})>=0)return ErrorJson(id,-32602,"Invalid app");
             if (query == null) return ToolFailure(id);
@@ -304,6 +306,7 @@ namespace ChengDun {
                 case "get_security_summary":
                 case "get_monitoring_status":
                 case "get_app_activity":
+                case "get_app_evidence":
                 case "get_network_changes":
                 case "get_alerts":
                 case "get_privacy_summary":
@@ -329,6 +332,7 @@ namespace ChengDun {
         internal static bool SupportsApp(string tool) {
             switch (tool) {
                 case "get_app_activity":
+                case "get_app_evidence":
                 case "list_apps":
                 case "get_app_profile":
                 case "get_event_evidence":

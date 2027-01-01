@@ -101,6 +101,8 @@ namespace ChengDun {
         public List<FolderRead> Folders;
         public bool ExactName;
         public int Startup,Related;
+        internal string Interpretation;
+        internal int InterpretedSamples;
         public bool? Verified;
         public bool Changed;
     }
@@ -123,6 +125,9 @@ namespace ChengDun {
         internal string Advice;
         internal int AdviceSamples;
         public List<string> GapTimes=new List<string>();
+        public List<GapRecord> GapRecords=new List<GapRecord>();
+        public List<SendRecord> Transfers=new List<SendRecord>();
+        public int DroppedTransfers;
         public List<string> Events=new List<string>();
         public List<Observation> Evidence=new List<Observation>();
         public void AddEvidence(ProgramDay app,string kind) {
@@ -135,7 +140,7 @@ namespace ChengDun {
         }
     }
     internal sealed class Observation {public string Id,Kind,Clock;}
-    internal sealed class Insights {
+    internal sealed partial class Insights {
         public List<EvidenceDay> Days=new List<EvidenceDay>();
         public string Dns,Health,Firewall,SampleUtc,LastScan;
         public bool Enhanced,DirectoryEnabled,Incomplete;
@@ -212,8 +217,7 @@ namespace ChengDun {
 
             var range=Period(days);
             var history=range.SelectMany(d=>d.Apps.Select(a=>new {day=d.Date,entry=a})).Reverse();
-            var rows=history.Where(x=>!filtered||(x.entry.ExactName && String.Equals(x.entry.App,app,StringComparison.OrdinalIgnoreCase))||
-                String.Equals(x.entry.Id,app,StringComparison.OrdinalIgnoreCase)).ToArray();
+            var rows=history.Where(x=>!filtered || Matches(x.entry,app)).ToArray();
             object result;
             switch(tool) {
                 case "get_monitoring_status": result=new {Enhanced,DirectoryEnabled,WatchedFolder,SampleUtc};break;
@@ -221,18 +225,23 @@ namespace ChengDun {
                 case "get_dns_status":result=new {Dns};break;
                 case "get_firewall_status":result=new {Firewall};break;
                 case "get_privacy_summary":result=new {scope="最新一次扫描的候选分类，仅本次会话。目录建议只覆盖已分析目录。",Categories,MapScannedUtc,MapLimited,MapSkipped,FolderTotal,FoldersReviewed};break;
-                case "get_monitoring_gaps":result=range.Select(d=>new{d.Date,d.Gaps,d.GapTimes});break;
+                case "get_monitoring_gaps":
+                    truncated=range.Any(d=>d.Gaps>d.GapRecords.Count);
+                    result=range.Select(d=>new{d.Date,d.Gaps,d.GapTimes,d.GapRecords});break;
+                case "get_app_evidence":
+                    if(!filtered)throw new ArgumentException();
+                    result=EvidenceFor(range,app,out truncated);break;
                 case "get_security_summary":case "get_daily_report":
                     result=range.Select(d=>new{d.Date,d.First,d.Last,d.Samples,d.Enhanced,d.DirectorySamples,d.Gaps,d.Limited,
                         changes=d.EndpointCount(),alerts=d.AlertCount(),urgent=d.UrgentCount(),reads=d.ReadCount(),d.MissingAlerts,d.MissingUrgent,d.MissingReads,d.StartupChanges});break;
                 case "list_apps":result=Slice(rows.Select(x=>new{x.entry.Id,x.entry.App,x.entry.ExactName}).Distinct(),512,out truncated);break;
                 case "get_event_evidence":
-                    var ids=new HashSet<string>(rows.Select(x=>x.entry.Id));
-                    result=Slice(range.Reverse().SelectMany(d=>d.Evidence.AsEnumerable().Reverse().Where(e=>!filtered || ids.Contains(e.Id)).Select(e=>new{d.Date,e.Clock,e.Id,e.Kind})),100,out truncated);
+                    var ids=rows.ToLookup(x=>x.day,x=>x.entry.Id);
+                    result=Slice(range.Reverse().SelectMany(d=>d.Evidence.AsEnumerable().Reverse().Where(e=>!filtered || ids[d.Date].Contains(e.Id)).Select(e=>new{d.Date,e.Clock,e.Id,e.Kind})),100,out truncated);
                     break;
                 case "get_protection_status":result=new {Enhanced,DirectoryEnabled,mode="只读监测，不对第三方程序进行逐文件阻断",Firewall,Health};break;
                 case "get_network_summary":result=range.Select(d=>new{d.Date,d.Samples,d.Enhanced,d.Gaps,d.Limited,
-                    apps=d.Apps.Count(x=>x.NetworkSamples>0),changes=d.Apps.Sum(x=>x.NewEndpoints)});break;
+                    apps=d.Apps.Count(x=>x.NetworkSamples>0),changes=d.EndpointCount()});break;
                 case "get_app_profile":result=Slice(rows.GroupBy(x=>x.entry.Id).Select(g=>new{g.Key,g.First().entry.App,
                     observedDays=g.Count(),networkSamples=g.Sum(x=>x.entry.NetworkSamples),alerts=g.Sum(x=>x.entry.Alerts),
                     newEndpoints=g.Sum(x=>x.entry.NewEndpoints),reads=g.Sum(x=>x.entry.Reads),versionChanged=g.Any(x=>x.entry.Changed)}),100,out truncated);break;

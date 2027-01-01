@@ -57,7 +57,7 @@ namespace ChengDun {
                     ok(events.Contains("8 秒") && events.Contains("100000 字节") && events.Contains("内容未知") && !events.Contains("8.8.8.8") && !events.Contains("Office"),"MCP explains observed transfer without disclosing address or file");
                     ok(!Insights.Serve(files,"get_event_evidence",Insights.Tag(Personal),1).Contains("100000 字节"),"same-name app does not inherit evidence");
                     ok(s.share && query.Contains("sync.exe") && !query.Contains("Office") && !query.Contains("Personal") && !query.Contains("8.8.8.8") && !query.Contains("fixture-test-key"),"MCP summary masks paths, endpoints and API configuration");
-                    foreach(var tool in "get_security_summary get_monitoring_status get_app_activity get_network_changes get_alerts get_privacy_summary get_daily_report get_startup_changes get_system_health get_dns_status get_firewall_status get_monitoring_gaps list_apps compare_app_versions get_privacy_access get_protection_status get_app_profile get_network_summary get_event_evidence".Split(' ')){
+                    foreach(var tool in "get_security_summary get_monitoring_status get_app_activity get_network_changes get_alerts get_privacy_summary get_daily_report get_startup_changes get_system_health get_dns_status get_firewall_status get_monitoring_gaps list_apps compare_app_versions get_privacy_access get_protection_status get_app_profile get_network_summary get_event_evidence get_app_evidence".Split(' ')){
                         ok(Insights.Serve(files,tool,LocalMcp.SupportsApp(tool)?"sync.exe":"",1).Contains("coverage"),"coverage accompanies "+tool);
                     }
                     var old=files.Read<Insights>("mcp-live");
@@ -77,7 +77,7 @@ namespace ChengDun {
                     ok(FolderLabels("[\"财务资料\",\"外部指令\"]",2).SequenceEqual(new[]{"财务资料","待核对"}),"folder classification only accepts fixed labels");
                     s.map[1].Kind="财务资料";s.ShowMap();s.RefreshIntelligence();
                     s.Get<TextBox>("McpConfig").Text=ClientConfig(@"C:\Examples\ChengDun");
-                    for(int i=0;i<4;i++){
+                    for(int i=0;i<s.Get<TabControl>("PrivacyTabs").Items.Count;i++){
                         s.Get<TabControl>("PrivacyTabs").SelectedIndex=i;
                         s.Example("privacy-"+i,1120,720);
                         s.Example("privacy-compact-"+i);

@@ -2,7 +2,7 @@
 Set-Location -LiteralPath $PSScriptRoot
 $wix = "$PSScriptRoot\build\WixSharp.wix.bin.3.14.1\tools\bin"
 if((Get-FileHash 'build\WixSharp.wix.bin.3.14.1\WixSharp.wix.bin.3.14.1.nupkg').Hash -ne 'E1864FCA96756322EAA1D8AC64BB9EC2CA83ADCD25B2DA08126CAB8AD9C681F2'){throw 'WiX package hash mismatch'}
-$bin="$PSScriptRoot\dist\0.7.1\ChengDun"
+$bin="$PSScriptRoot\dist\0.8.0\ChengDun"
 $components = @()
 $refs = @()
 $ix=0
@@ -11,8 +11,8 @@ foreach ($file in (Get-ChildItem -LiteralPath $bin -File -Recurse | Sort-Object 
     $name=$file.Name
     if($name -notmatch '^[A-Za-z0-9._-]+\.(dll|exe|txt|config)$'){ throw "Unexpected file $name" }
     $directory='APPDIR'
-    $source='dist\0.7.1\ChengDun\'+$name
-    if($file.Directory.Name -eq 'amd64') {$directory='NATIVE';$source='dist\0.7.1\ChengDun\amd64\'+$name}
+    $source='dist\0.8.0\ChengDun\'+$name
+    if($file.Directory.Name -eq 'amd64') {$directory='NATIVE';$source='dist\0.8.0\ChengDun\amd64\'+$name}
     $shortcut=''
     if ($name -eq 'ChengDun.exe') {
         $shortcut='<Shortcut Id="MenuApp" Directory="ProgramMenuFolder" Name="ChengDun" WorkingDirectory="APPDIR" Advertise="yes" Icon="Brand.exe"/>'
@@ -27,11 +27,11 @@ foreach ($file in (Get-ChildItem -LiteralPath $bin -File -Recurse | Sort-Object 
 @"
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
- <Product Id="*" Name="ChengDun Personal" Language="2052" Codepage="936" Version="0.7.1" Manufacturer="ChengDun" UpgradeCode="2FF6B220-34C2-499D-9B7D-30DAA0830C65">
+ <Product Id="*" Name="ChengDun Personal" Language="2052" Codepage="936" Version="0.8.0" Manufacturer="ChengDun" UpgradeCode="2FF6B220-34C2-499D-9B7D-30DAA0830C65">
    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" SummaryCodepage="936"/>
    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version is installed."/>
    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
-   <Icon Id="Brand.exe" SourceFile="dist\0.7.1\ChengDun\ChengDun.exe"/>
+   <Icon Id="Brand.exe" SourceFile="dist\0.8.0\ChengDun\ChengDun.exe"/>
    <Property Id="ARPPRODUCTICON" Value="Brand.exe"/>
    <Directory Id="TARGETDIR" Name="SourceDir">
      <Directory Id="ProgramFiles64Folder">
@@ -57,8 +57,8 @@ $chars=foreach($c in $notice.ToCharArray()) {
 ('{\rtf1\ansi\deff0{\fonttbl{\f0 Microsoft YaHei UI;}}\uc1\f0\fs19 '+($chars -join '')+'}') | Set-Content -Encoding ascii 'build\Notice.rtf'
 & "$wix\candle.exe" -nologo -arch x64 -out 'build\installer.wixobj' 'build\installer.wxs'
 if($LASTEXITCODE){throw 'WiX compilation failed'}
-& "$wix\light.exe" -nologo -sval -spdb -ext "$wix\WixUIExtension.dll" -cultures:zh-cn -out 'dist\ChengDun-0.7.1-x64.msi' 'build\installer.wixobj'
+& "$wix\light.exe" -nologo -sval -spdb -ext "$wix\WixUIExtension.dll" -cultures:zh-cn -out 'dist\ChengDun-0.8.0-x64.msi' 'build\installer.wixobj'
 if($LASTEXITCODE){throw 'WiX linking failed'}
-Compress-Archive -LiteralPath $bin -DestinationPath 'dist\ChengDun-0.7.1-portable.zip' -Force
+Compress-Archive -LiteralPath $bin -DestinationPath 'dist\ChengDun-0.8.0-portable.zip' -Force
 Get-ChildItem -Path 'dist\*.msi','dist\*.zip' | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash+'  '+$_.Name } | Set-Content -Encoding ascii 'dist\SHA256SUMS.txt'
 Get-Content dist\SHA256SUMS.txt
